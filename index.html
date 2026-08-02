@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover">
 <title>الموقف اليومي لكاميرات المراقبة</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Naskh+Arabic:wght@400;500;600;700&family=Cairo:wght@400;600;700;800&family=Aref+Ruqaa:wght@400;700&display=swap" rel="stylesheet">
@@ -27,6 +27,11 @@
     --bad:#a11d1d;
   }
   *{box-sizing:border-box;}
+  html, body{
+    width:100%;
+    max-width:100%;
+    overflow-x:hidden;
+  }
   body{
     margin:0;
     background:#f2ede9;
@@ -35,6 +40,7 @@
     padding:24px 12px 70px;
   }
   .toolbar{
+    width:100%;
     max-width:1100px;
     margin:0 auto 16px;
     display:flex;
@@ -61,6 +67,8 @@
     -webkit-overflow-scrolling:touch;
     scrollbar-width:thin;
     max-width:100%;
+    min-width:0;
+    flex:1 1 100%;
   }
   .toolbar-btns::-webkit-scrollbar{height:4px;}
   .toolbar-btns::-webkit-scrollbar-thumb{background:var(--accent-soft);border-radius:4px;}
@@ -86,6 +94,7 @@
     border:1px solid var(--accent);
     border-radius:6px;
     overflow:hidden;
+    min-width:0;
   }
   .room-btn{
     font-family:'Cairo',sans-serif;
@@ -112,6 +121,7 @@
   }
 
   .sheet{
+    width:100%;
     max-width:1100px;
     margin:0 auto;
     background:var(--paper);
@@ -466,7 +476,8 @@
 
   .help-overlay{
     display:none;
-    position:fixed;inset:0;
+    position:fixed;top:0;right:0;bottom:0;left:0;
+    width:100vw;height:100vh;
     background:rgba(0,0,0,.5);
     z-index:1000;
     align-items:center;
@@ -526,9 +537,80 @@
     cursor:pointer;
   }
   .help-close:hover{background:var(--accent);color:#fff;}
+
+  /* نافذة اختيار موضع إضافة موقع جديد */
+  .addrow-modal{max-width:380px;}
+  .addrow-options{
+    display:flex;
+    gap:8px;
+    margin-top:6px;
+  }
+  .addrow-opt{
+    flex:1 1 0;
+    font-family:'Cairo',sans-serif;
+    font-size:13px;
+    font-weight:700;
+    color:var(--accent);
+    background:#fff;
+    border:1.5px solid var(--accent);
+    border-radius:8px;
+    padding:10px 8px;
+    cursor:pointer;
+    text-align:center;
+  }
+  .addrow-opt.active{background:var(--accent);color:#fff;}
+  .addrow-pos-wrap{
+    display:none;
+    align-items:center;
+    gap:8px;
+    margin-top:14px;
+  }
+  .addrow-pos-wrap input{
+    flex:1 1 auto;
+    min-width:0;
+    font-family:'Cairo',sans-serif;
+    font-size:14px;
+    padding:9px 10px;
+    border:1px solid #cfc6c0;
+    border-radius:6px;
+    text-align:center;
+  }
+  .addrow-hint{
+    font-size:12px;
+    color:var(--muted);
+    margin-top:8px;
+  }
+  .addrow-actions{
+    display:flex;
+    gap:8px;
+    margin-top:18px;
+  }
+  .addrow-actions .btn{flex:1 1 0;}
 </style>
 </head>
 <body>
+<script>
+// بعض إصدارات كروم لا تطبّق وسم viewport بشكل صحيح عند فتح الملف عبر content://
+// (كما يحدث عند فتحه من قائمة التنزيلات)، فتُظهر الصفحة بعرض أوسع من الشاشة الفعلية
+// وتترك جزءًا من الشاشة فارغًا. هذا الكود يفرض إعادة ضبط العرض والتمرير عند التحميل.
+(function(){
+  function fixViewport(){
+    var m = document.querySelector('meta[name="viewport"]');
+    if(m){
+      m.setAttribute('content','width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover');
+    }
+    document.documentElement.style.width = '100%';
+    document.documentElement.style.maxWidth = '100%';
+    document.body.style.width = '100%';
+    document.body.style.maxWidth = '100%';
+    window.scrollTo(0,0);
+  }
+  fixViewport();
+  window.addEventListener('load', fixViewport);
+  window.addEventListener('orientationchange', fixViewport);
+  setTimeout(fixViewport, 300);
+})();
+</script>
 
 <div class="toolbar">
   <div class="room-toggle" id="roomToggle">
@@ -541,6 +623,10 @@
     <button class="btn btn-ghost" onclick="openHelp()">كيفية عمل التطبيق ⓘ</button>
     <button class="btn btn-ghost" onclick="addRow()">إضافة موقع ＋</button>
     <button class="btn btn-ghost" onclick="resetToDefault()">ضبط الافتراضي ↺</button>
+    <button class="btn btn-ghost" onclick="exportDataJSON()" title="حفظ نسخة دقيقة من كل الحقول كملف يمكن رفعه لاحقاً">تصدير بيانات ⬇️</button>
+    <button class="btn btn-ghost" onclick="triggerUpload()" title="رفع ملف بيانات (JSON) تم تصديره سابقاً لتعبئة كل الحقول تلقائياً">رفع الملف 📤</button>
+    <input type="file" id="uploadFileInput" accept=".json,application/json" style="display:none" onchange="handleFileUpload(event)">
+    <button class="btn btn-ghost" onclick="goFullscreen()">ملء الشاشة ⛶</button>
     <button class="btn btn-primary" onclick="exportPDF()">تصدير PDF ⬇</button>
   </div>
 </div>
@@ -562,7 +648,7 @@
 
     <h3>2. إضافة وحذف المواقع</h3>
     <ul>
-      <li><b>إضافة موقع ＋</b> — يضيف صفًا جديدًا فارغًا في الغرفة المعروضة حاليًا لتعبئته يدويًا.</li>
+      <li><b>إضافة موقع ＋</b> — يفتح نافذة صغيرة لاختيار مكان إضافة الموقع الجديد: إما <b>في آخر القائمة</b>، أو <b>في تسلسل محدد</b> (بإدخال رقم الترتيب "ت" الذي تريد أن يظهر عنده الموقع الجديد ضمن "مواقع الكاميرات" المعروضة حاليًا، مع إزاحة بقية المواقع بعده للأسفل تلقائيًا).</li>
       <li>يمكن حذف أي صف بمفرده بالضغط على ✕ في نهاية سطره.</li>
     </ul>
 
@@ -575,12 +661,37 @@
     <h3>5. تصدير PDF</h3>
     <p>زر <b>تصدير PDF ⬇</b> يحوّل الجدول المعروض حاليًا (حسب الغرفة المفعّلة) إلى ملف PDF جاهز للطباعة أو الإرسال، ويحمل التاريخ المحدد في اسم الملف تلقائيًا.</p>
 
-    <h3>6. التاريخ واليوم</h3>
+    <h3>6. تصدير بيانات ⬇️ ورفع الملف 📤</h3>
+    <p>زر <b>تصدير بيانات ⬇️</b> يحفظ نسخة دقيقة (نص حقيقي) من حقول <b>المواقع المُحدَّثة فقط</b> في ملف JSON على جهازك — وذلك بنفس معيار تصدير PDF: أي موقع كُتب في خانة "الحوادث" أو "الملاحظات" لديه نص، أو فُعِّل فيه مربع "العاكسة الكهربائية أو UPS" أو "حالة العاكسة أو UPS". كما يُثبِّت هذا الزر خانة "وقت الاتصال" تلقائيًا بالوقت الفعلي لحظة الضغط على الزر لكل موقع يتم تصديره.</p>
+    <p>زر <b>رفع الملف 📤</b> يتيح اختيار ملف JSON تم تصديره مسبقًا بهذه الطريقة، ويقوم بتحديث حقول المواقع المطابقة بالاسم في الجدول الحالي ببيانات الملف (وإضافة أي موقع غير موجود كصف جديد)، دون حذف بقية صفوف الجدول. هذه الطريقة مضمونة 100% لأنها تعتمد على نص حقيقي وليست صورة، بخلاف ملف PDF المُصدَّر الذي هو صورة ولا يمكن استخراج بياناته آليًا منه.</p>
+
+    <h3>7. التاريخ واليوم</h3>
     <p>يمكن تحديد "من تاريخ" و"إلى تاريخ" أعلى الجدول، ويُحدَّث اسم اليوم (الخميس، الجمعة...) تلقائيًا حسب التاريخ المُدخل.</p>
 
     <p style="margin-top:20px;padding-top:12px;border-top:1px solid var(--accent-soft);text-align:center;color:var(--accent);font-family:'DiwaniEdited','Aref Ruqaa',serif;font-weight:400;font-size:1.3em;">
       إعداد وتصميم محمد محي الدين عمر الجباري
     </p>
+  </div>
+</div>
+
+<div class="help-overlay" id="addRowOverlay">
+  <div class="help-modal addrow-modal">
+    <button class="help-close" onclick="closeAddRowModal()">✕</button>
+    <h2 style="font-size:15.5px;">إضافة موقع جديد</h2>
+    <p style="margin:0;">أين تريد إضافة الموقع الجديد ضمن قائمة "مواقع الكاميرات"؟</p>
+    <div class="addrow-options">
+      <button type="button" class="addrow-opt active" id="addRowModeEnd" onclick="setAddRowMode('end')">في آخر القائمة</button>
+      <button type="button" class="addrow-opt" id="addRowModePos" onclick="setAddRowMode('position')">في تسلسل محدد</button>
+    </div>
+    <div class="addrow-pos-wrap" id="addRowPositionWrap">
+      <span style="font-size:13px;white-space:nowrap;">رقم التسلسل (ت) /</span>
+      <input type="number" id="addRowPosition" min="1" placeholder="مثال: 3">
+    </div>
+    <p class="addrow-hint" id="addRowHint"></p>
+    <div class="addrow-actions">
+      <button class="btn btn-ghost" onclick="closeAddRowModal()">إلغاء</button>
+      <button class="btn btn-primary" onclick="confirmAddRow()">إضافة</button>
+    </div>
   </div>
 </div>
 
@@ -690,6 +801,12 @@ function getTodayISO(){
   return `${t.getFullYear()}-${pad2(t.getMonth()+1)}-${pad2(t.getDate())}`;
 }
 
+// تُستخدم لتثبيت حقل "وقت الاتصال" تلقائيًا بالوقت الحالي الفعلي لحظة التصدير (بصيغة HH:MM المطابقة لحقل input[type=time])
+function getCurrentTimeHM(){
+  const t = new Date();
+  return `${pad2(t.getHours())}:${pad2(t.getMinutes())}`;
+}
+
 // تحويل تاريخ بصيغة يوم/شهر/سنة إلى صيغة سنة-شهر-يوم (المستخدمة في حقل input[type=date])
 function dmyToISO(dmyStr){
   const d = parseDMY(dmyStr);
@@ -745,7 +862,7 @@ let rowId = 0;
 const tbody = document.getElementById('tbody');
 let currentRoom = 'arafa';
 
-function makeRow(data){
+function makeRow(data, beforeNode){
   data = data || {};
   rowId++;
   const tr = document.createElement('tr');
@@ -775,13 +892,18 @@ function makeRow(data){
     <td class="notes-cell"><textarea class="f-notes" placeholder="جميع الكاميرات تعمل بصورة جيدة" oninput="autosizeTextarea(this)">${data.notes||''}</textarea></td>
     <td class="del-cell"><button onclick="delRow(this)" title="حذف">✕</button></td>
   `;
-  tbody.appendChild(tr);
+  if(beforeNode){
+    tbody.insertBefore(tr, beforeNode);
+  }else{
+    tbody.appendChild(tr);
+  }
   tr.querySelectorAll('.f-auto').forEach(autosizeField);
   tr.querySelectorAll('textarea').forEach(autosizeTextarea);
   markIncident(tr.querySelector('.f-inc'));
   tr.style.display = (currentRoom === 'all' || tr.dataset.room === currentRoom) ? '' : 'none';
   reindex();
   recalcSummary();
+  return tr;
 }
 
 // ---- عمود يتمدد تلقائيًا ليستوعب أكبر كلمة/رقم موجود فيه ----
@@ -849,6 +971,7 @@ function reindex(){
 // نافذة شرح كيفية عمل التطبيق
 function openHelp(){
   document.getElementById('helpOverlay').classList.add('open');
+  requestAnimationFrame(fixInitialLayoutShift);
 }
 function closeHelp(){
   document.getElementById('helpOverlay').classList.remove('open');
@@ -900,6 +1023,169 @@ function scheduleSave(){
   saveTimer = setTimeout(saveLocalState, 400);
 }
 
+// ====== معيار تحديد "الصف المُحدَّث": نفس المعيار المستخدم في تصدير PDF ======
+// الصف يُعتبر مُحدَّثًا إذا كُتب فيه نص داخل خلية "الحوادث" أو "الملاحظات"،
+// أو فُعِّل مربع "العاكسة الكهربائية أو UPS" أو "حالة العاكسة أو UPS"،
+// ويجب أيضًا أن يكون معروضًا حاليًا (غير مخفي بسبب فلتر الغرفة)
+function isRowExportable(tr){
+  if(tr.style.display === 'none') return false;
+  const incVal = (tr.querySelector('.f-inc')?.value || '').trim();
+  const notesVal = (tr.querySelector('.f-notes')?.value || '').trim();
+  const reflectorOn = tr.querySelector('.f-reflector')?.checked;
+  const reflectorStatusOn = tr.querySelector('.f-reflector-status')?.checked;
+  return incVal.length > 0 || notesVal.length > 0 || reflectorOn || reflectorStatusOn;
+}
+
+// ====== تصدير نسخة دقيقة (نص حقيقي) من حقول الصفوف المُحدَّثة فقط كملف JSON ======
+// (تمامًا كمعيار تصدير PDF: فقط الصفوف التي كُتب فيها حادث/ملاحظة أو فُعِّلت فيها العاكسة/حالتها)
+function exportDataJSON(){
+  const exportableRows = [...tbody.querySelectorAll('tr')].filter(isRowExportable);
+
+  if(exportableRows.length === 0){
+    alert('لا توجد أي بيانات مكتوبة في خلايا "الحوادث" أو "الملاحظات"، ولا أي تفعيل لمربعات "العاكسة الكهربائية أو UPS" ضمن الغرفة المعروضة حاليًا، لذا لا يوجد ما يمكن تصديره كملف بيانات.');
+    return;
+  }
+
+  // تثبيت "وقت الاتصال" تلقائيًا بالوقت الحالي الفعلي لحظة الضغط على زر التصدير، لكل صف يتم تصديره
+  const nowHM = getCurrentTimeHM();
+  exportableRows.forEach(tr=>{
+    const calltimeInput = tr.querySelector('.f-calltime');
+    if(calltimeInput) calltimeInput.value = nowHM;
+  });
+  saveLocalState();
+
+  const rows = exportableRows.map(tr => ({
+    site: tr.querySelector('.f-site').value,
+    total: tr.querySelector('.f-total').value,
+    phone: tr.querySelector('.f-phone').value,
+    calltime: tr.querySelector('.f-calltime').value,
+    down: tr.querySelector('.f-down').value,
+    reflector: tr.querySelector('.f-reflector').checked,
+    reflectorStatus: tr.querySelector('.f-reflector-status').checked,
+    staff: tr.querySelector('.f-staff').value,
+    inc: tr.querySelector('.f-inc').value,
+    notes: tr.querySelector('.f-notes').value,
+    room: tr.dataset.room
+  }));
+
+  const state = {
+    orgTitle: document.getElementById('orgTitle').value,
+    dateFrom: document.getElementById('dateFrom').value,
+    dateTo: document.getElementById('dateTo').value,
+    room: currentRoom,
+    rows
+  };
+
+  const jsonStr = JSON.stringify(state, null, 2);
+  const blob = new Blob([jsonStr], {type:'application/json'});
+  const dateVal = (document.getElementById('dateFrom').value || new Date().toLocaleDateString('en-GB')).replace(/\//g,'-');
+  const filename = `بيانات_الموقف_اليومي_${dateVal}.json`;
+
+  // دعم متصفحات قديمة (IE/Edge القديم) التي لديها آلية تنزيل خاصة بها
+  if(window.navigator && window.navigator.msSaveOrOpenBlob){
+    window.navigator.msSaveOrOpenBlob(blob, filename);
+    return;
+  }
+
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.rel = 'noopener';
+  a.style.display = 'none';
+  document.body.appendChild(a);
+  a.click();
+  // تأخير بسيط قبل حذف الرابط وتحرير الذاكرة، لضمان بدء التنزيل فعليًا (مهم خصوصًا على متصفحات الجوال)
+  setTimeout(()=>{
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }, 1000);
+}
+
+// فتح نافذة اختيار الملف عند الضغط على أيقونة "رفع الملف"
+function triggerUpload(){
+  document.getElementById('uploadFileInput').click();
+}
+
+// قراءة ملف JSON المرفوع وتعبئة كل الحقول في التطبيق ببياناته
+function handleFileUpload(event){
+  const input = event.target;
+  const file = input.files && input.files[0];
+  if(!file) return;
+
+  if(!file.name.toLowerCase().endsWith('.json')){
+    alert('الرجاء اختيار ملف بصيغة JSON فقط (نفس الملف الذي يُصدَّر بواسطة زر "تصدير بيانات" في هذا التطبيق).');
+    input.value = '';
+    return;
+  }
+
+  const reader = new FileReader();
+  reader.onload = e => {
+    let parsed;
+    try{
+      parsed = JSON.parse(e.target.result);
+    }catch(err){
+      alert('تعذّرت قراءة الملف: الصيغة غير صحيحة. تأكد أنه ملف JSON تم تصديره من هذا التطبيق.');
+      input.value = '';
+      return;
+    }
+    applyImportedState(parsed);
+    input.value = '';
+  };
+  reader.onerror = () => {
+    alert('حدث خطأ أثناء قراءة الملف.');
+    input.value = '';
+  };
+  reader.readAsText(file);
+}
+
+// تطبيق بيانات مستوردة من ملف JSON على حقول التطبيق: تحديث الصفوف المطابقة باسم الموقع،
+// وإضافة أي موقع غير موجود أصلاً كصف جديد (بدون حذف بقية صفوف الجدول)، لأن الملف
+// المصدَّر يحتوي فقط على الصفوف/المواقع التي حُدِّثت وليس الجدول بالكامل
+function applyImportedState(parsed){
+  if(!parsed || !Array.isArray(parsed.rows) || parsed.rows.length === 0){
+    alert('الملف لا يحتوي على بيانات صفوف صالحة، لذا تعذّرت تعبئة الحقول منه.');
+    return;
+  }
+
+  const sure = confirm(`سيتم تحديث بيانات ${parsed.rows.length} من المواقع في الجدول الحالي بالبيانات الموجودة في الملف المرفوع (المواقع المطابقة بالاسم يتم تحديث حقولها، وأي موقع غير موجود يُضاف كصف جديد)، دون حذف بقية الصفوف. هل تريد المتابعة؟`);
+  if(!sure) return;
+
+  let updatedCount = 0, addedCount = 0;
+  parsed.rows.forEach(d=>{
+    const siteName = (d.site || '').trim();
+    const matchTr = siteName
+      ? [...tbody.children].find(tr => (tr.querySelector('.f-site')?.value || '').trim() === siteName)
+      : null;
+
+    if(matchTr){
+      matchTr.querySelector('.f-total').value = d.total ?? '';
+      matchTr.querySelector('.f-phone').value = d.phone || '';
+      matchTr.querySelector('.f-calltime').value = d.calltime || '';
+      matchTr.querySelector('.f-down').value = d.down ?? '';
+      matchTr.querySelector('.f-reflector').checked = !!d.reflector;
+      matchTr.querySelector('.f-reflector-status').checked = !!d.reflectorStatus;
+      matchTr.querySelector('.f-staff').value = d.staff || '';
+      matchTr.querySelector('.f-inc').value = d.inc || '';
+      matchTr.querySelector('.f-notes').value = d.notes || '';
+      matchTr.querySelectorAll('.f-auto').forEach(autosizeField);
+      matchTr.querySelectorAll('textarea').forEach(autosizeTextarea);
+      markIncident(matchTr.querySelector('.f-inc'));
+      updatedCount++;
+    }else{
+      makeRow(d);
+      addedCount++;
+    }
+  });
+
+  if(parsed.orgTitle) document.getElementById('orgTitle').value = parsed.orgTitle;
+
+  reindex();
+  recalcSummary();
+  saveLocalState();
+  alert(`تمت التعبئة بنجاح: تحديث ${updatedCount} موقع، وإضافة ${addedCount} موقع جديد.`);
+}
+
 function loadLocalState(){
   try{
     const raw = localStorage.getItem(LOCAL_KEY);
@@ -939,7 +1225,61 @@ function applyRoomFilter(room){
   scheduleSave();
 }
 
-function addRow(){ makeRow(); scheduleSave(); }
+// ====== نافذة اختيار موضع إضافة الموقع الجديد: في تسلسل محدد، أو في آخر القائمة ======
+let addRowMode = 'end';
+
+function addRow(){
+  addRowMode = 'end';
+  document.getElementById('addRowPosition').value = '';
+  document.getElementById('addRowPositionWrap').style.display = 'none';
+  document.getElementById('addRowModeEnd').classList.add('active');
+  document.getElementById('addRowModePos').classList.remove('active');
+  const visibleCount = [...tbody.children].filter(tr => tr.style.display !== 'none').length;
+  document.getElementById('addRowHint').textContent = `عدد مواقع الكاميرات المعروضة حاليًا: ${visibleCount}`;
+  document.getElementById('addRowOverlay').classList.add('open');
+  requestAnimationFrame(fixInitialLayoutShift);
+}
+
+function closeAddRowModal(){
+  document.getElementById('addRowOverlay').classList.remove('open');
+}
+
+function setAddRowMode(mode){
+  addRowMode = mode;
+  document.getElementById('addRowModeEnd').classList.toggle('active', mode === 'end');
+  document.getElementById('addRowModePos').classList.toggle('active', mode === 'position');
+  document.getElementById('addRowPositionWrap').style.display = (mode === 'position') ? 'flex' : 'none';
+  if(mode === 'position'){
+    document.getElementById('addRowPosition').focus();
+  }
+}
+
+function confirmAddRow(){
+  if(addRowMode === 'position'){
+    const posVal = parseInt(document.getElementById('addRowPosition').value, 10);
+    if(!posVal || posVal < 1){
+      alert('الرجاء إدخال رقم تسلسل صحيح (1 أو أكبر) للموقع الذي تريد الإضافة عنده.');
+      return;
+    }
+    insertRowAtPosition(posVal);
+  }else{
+    makeRow();
+  }
+  scheduleSave();
+  closeAddRowModal();
+}
+
+// إدراج صف جديد في تسلسل/ترتيب محدد ضمن قائمة "مواقع الكاميرات" المعروضة حاليًا (حسب فلتر الغرفة المفعّل)
+// الصف الجديد يأخذ مكان الرقم المطلوب، وتُزاح بقية المواقع بعده للأسفل تلقائيًا؛ إذا كان الرقم أكبر من عدد المواقع الحالية تتم الإضافة في آخر القائمة
+function insertRowAtPosition(position){
+  const visibleRows = [...tbody.children].filter(tr => tr.style.display !== 'none');
+  const beforeNode = visibleRows[position - 1] || null; // null => سيتم الإلحاق في الآخر تلقائيًا
+  makeRow({}, beforeNode);
+}
+
+document.getElementById('addRowOverlay').addEventListener('click', function(event){
+  if(event.target === this) closeAddRowModal();
+});
 
 function delRow(btn){
   btn.closest('tr').remove();
@@ -1107,6 +1447,26 @@ if(document.fonts && document.fonts.ready){
   });
 }
 
+// ====== إصلاح إزاحة الصفحة عند أول تحميل في بعض متصفحات/عارضات الجوال ======
+// بعض المتصفحات (مثل عارض التنزيلات المدمج في بعض أجهزة الأندرويد) تعرض الصفحة
+// مُزاحة نحو اليمين مع فراغ فارغ على اليسار عند أول تحميل، وتصحح نفسها تلقائيًا
+// فقط بعد أي تفاعل من المستخدم (تمرير مثلاً). لتفادي ذلك نُجبر المتصفح على
+// إعادة حساب المخطط وإرجاع موضع التمرير للصفر تلقائيًا فور التحميل، دون انتظار المستخدم.
+function fixInitialLayoutShift(){
+  window.scrollTo(0, 0);
+  document.documentElement.scrollLeft = 0;
+  document.body.scrollLeft = 0;
+  try{ window.dispatchEvent(new Event('resize')); }catch(e){}
+}
+fixInitialLayoutShift();
+window.addEventListener('load', fixInitialLayoutShift);
+setTimeout(fixInitialLayoutShift, 100);
+setTimeout(fixInitialLayoutShift, 400);
+setTimeout(fixInitialLayoutShift, 900);
+if(document.fonts && document.fonts.ready){
+  document.fonts.ready.then(fixInitialLayoutShift);
+}
+
 async function exportPDF(){
   const sheet = document.getElementById('sheet');
 
@@ -1115,14 +1475,7 @@ async function exportPDF(){
   // (الصفوف المخفية أصلاً بسبب فلتر الغرفة، أو التي لا تحقق أيًا من الشروط أعلاه، لا تُصدَّر ضمن الـ PDF)
   const rowsToKeepIds = new Set();
   [...tbody.children].forEach(tr=>{
-    if(tr.style.display === 'none') return; // غير معروضة حاليًا (غرفة أخرى) -> لا تُصدَّر
-    const incVal = (tr.querySelector('.f-inc')?.value || '').trim();
-    const notesVal = (tr.querySelector('.f-notes')?.value || '').trim();
-    const reflectorOn = tr.querySelector('.f-reflector')?.checked;
-    const reflectorStatusOn = tr.querySelector('.f-reflector-status')?.checked;
-    if(incVal.length > 0 || notesVal.length > 0 || reflectorOn || reflectorStatusOn){
-      rowsToKeepIds.add(tr.dataset.id);
-    }
+    if(isRowExportable(tr)) rowsToKeepIds.add(tr.dataset.id);
   });
 
   if(rowsToKeepIds.size === 0){
@@ -1274,6 +1627,21 @@ async function exportPDF(){
 
   pdfArea.innerHTML = '';
 }
+
+// ملء الشاشة تلقائيًا عند أول لمسة/نقرة (المتصفحات تمنع تفعيل ملء الشاشة تلقائيًا بدون تفاعل من المستخدم)
+function goFullscreen(){
+  const el = document.documentElement;
+  const req = el.requestFullscreen || el.webkitRequestFullscreen || el.mozRequestFullScreen || el.msRequestFullscreen;
+  if(req && !document.fullscreenElement && !document.webkitFullscreenElement){
+    req.call(el).catch(()=>{});
+  }
+}
+['touchstart','click'].forEach(evt=>{
+  document.addEventListener(evt, function once(){
+    goFullscreen();
+    document.removeEventListener(evt, once);
+  }, {once:true});
+});
 </script>
 </body>
 </html>
