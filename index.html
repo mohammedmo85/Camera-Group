@@ -3024,27 +3024,7 @@ async function exportDOCX(){
       }
     });
   }
-  { // ختم اعتماد المسؤول ببصمة الجهاز: إطار عائم مثبّت على الصفحة (لا يزيح أي محتوى) في المساحة الفارغة فوق التواقيع بصفحة القلعة
-    const AP=await apvExportInfo();
-    if(AP){
-      const body3=doc.getElementsByTagNameNS(W,'body')[0];
-      const host=[...body3.children].find(n=>n.localName==='p' &&
-        /مدير\s*قسم\s*حماية/.test(all(n,'t').map(t=>t.textContent).join('').replace(/ـ/g,'')));
-      if(host){
-        const x=v=>String(v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-        const col=AP.same?'1B6E2E':'B42318';
-        const lines=[AP.same?'اعتماد المسؤول ببصمة الجهاز':'تم تعديل البيانات بعد الاعتماد - يلزم اعتماد جديد',
-          AP.role+': '+AP.name, 'التاريخ: '+AP.date+'   الساعة: '+AP.time, 'رمز التحقق: '+AP.code];
-        const bd=s=>'<w:'+s+' w:val="single" w:sz="8" w:space="3" w:color="'+col+'"/>';
-        const xml='<w:p xmlns:w="'+W+'"><w:pPr><w:framePr w:w="6400" w:hRule="auto" w:hSpace="0" w:wrap="through" w:vAnchor="page" w:hAnchor="page" w:x="450" w:y="9400"/>'+
-          '<w:pBdr>'+bd('top')+bd('left')+bd('bottom')+bd('right')+'</w:pBdr><w:bidi/><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/></w:pPr>'+
-          '<w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/><w:b/><w:bCs/><w:color w:val="'+col+'"/><w:sz w:val="20"/><w:szCs w:val="20"/><w:rtl/></w:rPr>'+
-          lines.map(l=>'<w:t xml:space="preserve">'+x(l)+'</w:t>').join('<w:br/>')+'</w:r></w:p>';
-        const node=doc.importNode(new DOMParser().parseFromString(xml,'application/xml').documentElement,true);
-        body3.insertBefore(node,host);
-      }
-    }
-  }
+  const APV=await apvExportInfo(); // ختم الاعتماد (يُكتب داخل الأسطر الفارغة فوق التواقيع)
   { // محاذاة «لغاية /» تحت «التاريخ /» مباشرة: سطر «لغاية» يُبنى بنفس بادئة سطر الترويسة (نسخ مطابقة بلون أبيض غير مرئي)
     // فتقع حافة «لغاية» اليمنى عند حافة «التاريخ» تماماً أياً كان عرض الخط أو أسماء الأيام، والخط المائل بنفس موضع خط «التاريخ /».
     const XMLNS='http://www.w3.org/XML/1998/namespace', SLASH_GAP=5, AFTER_GAP=8;
@@ -3133,8 +3113,25 @@ async function exportDOCX(){
       }else if(n.localName==='p' && /^عبيرطلال/.test(ct)){
         // أربعة أسطر فارغة قبل التواقيع
         dropEmptiesBefore(n);
-        const SIGN_GAP_LINES = 4;
-        for(let k=0;k<(grew?1:SIGN_GAP_LINES);k++) bodyEl.insertBefore(mkEmpty(),n);
+        const SIGN_GAP_LINES = 4, gaps=[];
+        for(let k=0;k<(grew?1:SIGN_GAP_LINES);k++){ const eg=mkEmpty(); bodyEl.insertBefore(eg,n); gaps.push(eg); }
+        if(APV){ // ختم اعتماد المسؤول ببصمة الجهاز داخل الأسطر الفارغة (لا يغيّر ارتفاع الصفحة)
+          const col=APV.same?'1B6E2E':'B42318';
+          const L=APV.same
+            ? ['اعتماد المسؤول ببصمة الجهاز', APV.role+': '+APV.name, 'التاريخ: '+APV.date+'   الساعة: '+APV.time, 'رمز التحقق: '+APV.code]
+            : ['تم تعديل البيانات بعد الاعتماد - يلزم اعتماد جديد', APV.role+': '+APV.name, 'اعتماد بتاريخ: '+APV.date+'   '+APV.time, 'رمز التحقق: '+APV.code];
+          const lines=grew?[L.join('  |  ')]:L;
+          lines.forEach((ln,k)=>{
+            const e=gaps[k]; if(!e) return;
+            const pPr=kids(e,'pPr')[0]; pPr.insertBefore(doc.createElementNS(W,'w:bidi'),pPr.firstChild);
+            const r=doc.createElementNS(W,'w:r'), rp=doc.createElementNS(W,'w:rPr');
+            const mk=(n,v)=>{ const x=doc.createElementNS(W,'w:'+n); if(v!=null) x.setAttributeNS(W,'w:val',v); return x; };
+            const fn=doc.createElementNS(W,'w:rFonts'); ['ascii','hAnsi','cs'].forEach(a=>fn.setAttributeNS(W,'w:'+a,'Times New Roman'));
+            [fn,mk('b'),mk('bCs'),mk('color',col),mk('sz',grew?'16':'20'),mk('szCs',grew?'16':'20'),mk('rtl')].forEach(x=>rp.appendChild(x));
+            const t=doc.createElementNS(W,'w:t'); t.textContent=ln; t.setAttributeNS('http://www.w3.org/XML/1998/namespace','xml:space','preserve');
+            r.appendChild(rp); r.appendChild(t); e.appendChild(r);
+          });
+        }
       }else if(n===tables[6] || (n.localName==='p' && (raqmSet.has(n)||ct==='الرقم/'))){
         dropEmptiesBefore(n); // لا فاصل صفحة هنا: الترويسة والجدول يبقيان معاً في صفحة واحدة
       }
