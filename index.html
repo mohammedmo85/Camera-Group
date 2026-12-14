@@ -689,6 +689,9 @@
   .approve-box{margin-top:12px;border:1px solid var(--accent);border-radius:10px;padding:12px;background:#fff;}
   .approve-box h4{margin:0 0 8px;color:var(--accent);font-size:14px;}
   .approve-box select{width:100%;box-sizing:border-box;padding:7px 8px;border:1px solid #bdbdb5;border-radius:6px;font:inherit;font-size:13px;background:#fff;}
+  .apv-pins{display:grid;grid-template-columns:1fr;gap:8px;margin-top:8px;}
+  .apv-pins label{font-size:12px;color:var(--muted);display:block;}
+  .apv-pins input{width:100%;box-sizing:border-box;padding:7px 8px;border:1px solid #bdbdb5;border-radius:6px;font:inherit;font-size:14px;letter-spacing:4px;margin-top:3px;}
   .approve-status{margin:10px 0 0;font-size:13px;line-height:1.8;}
   .approve-status.ok{color:#1b6e2e;} .approve-status.warn{color:#b42318;}
 </style>
@@ -911,17 +914,23 @@
     <div class="off-grid" id="officialsBody"></div>
     <div class="off-actions"><button class="btn btn-ghost" type="button" onclick="resetOfficials()">استعادة الأسماء الافتراضية</button></div>
     <div class="approve-box">
-      <h4>اعتماد المسؤول ببصمة الجهاز</h4>
+      <h4>اعتماد المسؤول ببصمة الجهاز والرمز الشخصي</h4>
       <label style="font-size:12px;color:var(--muted);">المسؤول المعتمِد
         <select id="apvRole"></select>
       </label>
+      <div class="apv-pins">
+        <label>الرمز الشخصي الحالي <input type="password" id="apvPin" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="يُدخله المسؤول بنفسه"></label>
+        <label>رمز جديد (عند التسجيل/التغيير) <input type="password" id="apvPinNew" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="4 إلى 8 أرقام"></label>
+        <label>تأكيد الرمز الجديد <input type="password" id="apvPinNew2" inputmode="numeric" maxlength="8" autocomplete="off"></label>
+      </div>
       <div class="off-actions">
-        <button class="btn btn-ghost" type="button" onclick="apvRegister()">1) تسجيل بصمة هذا الجهاز</button>
-        <button class="btn" type="button" onclick="apvApprove()">2) اعتماد التقرير بالبصمة</button>
+        <button class="btn btn-ghost" type="button" onclick="apvRegister()">1) تسجيل البصمة والرمز</button>
+        <button class="btn" type="button" onclick="apvApprove()">2) اعتماد التقرير</button>
+        <button class="btn btn-ghost" type="button" onclick="apvChangePin()">تغيير الرمز</button>
         <button class="btn btn-ghost" type="button" onclick="apvClear()">إلغاء الاعتماد</button>
       </div>
       <p class="approve-status" id="apvStatus"></p>
-      <p class="off-hint">يُسجَّل الجهاز مرة واحدة لكل مسؤول، ثم تُطلب بصمة الإصبع (أو الوجه/رمز القفل) عند كل اعتماد. لا تُحفظ صورة البصمة، بل يُحفظ إثبات التحقق فقط، ويظهر ختم الاعتماد أسفل التقرير في PDF وJPG والطباعة. يعمل على رابط https أو localhost فقط (لا يعمل بفتح الملف مباشرة).</p>
+      <p class="off-hint">يسجّل كل مسؤول بصمة جهازه ورمزه الشخصي بنفسه (يبقى الرمز سرياً ولا يعرفه غيره). عند الاعتماد تُطلب البصمة أولاً ثم الرمز، ولا يتم الاعتماد بدون الاثنين. بعد 3 محاولات خاطئة يُقفل الاعتماد لهذا المسؤول 5 دقائق. لا تُحفظ صورة البصمة ولا الرمز نفسه (يُحفظ ناتج تشفيره فقط). يظهر ختم الاعتماد أسفل التقرير في PDF وJPG والطباعة، وفي ملف Word فوق اسم المسؤول نفسه دون تغيير موقعه. يمكن لعدة مسؤولين الاعتماد معاً. يعمل على رابط https أو localhost فقط.</p>
     </div>
     <p class="off-hint">تُحفظ الأسماء تلقائياً وتظهر في كل مرة، وتُكتب في ملف Word المُصدَّر: مسؤول المتابعة اليومية في صفحة كل غرفة (عرفة، القلعة، المنظومات التابعة للواء شرطة الطاقة الأول)، وبقية الأسماء في صفحة القلعة واستمارة حوادث المراقبة. خانة فارغة = لا يظهر اسم.</p>
   </details>
@@ -1013,10 +1022,45 @@ async function apvStateHash(){
   return new Uint8Array(h);
 }
 const _hex=u8=>[...u8].map(b=>b.toString(16).padStart(2,'0')).join('');
+const APV_LOCK='camera_approval_lock_v1', APV_MAXTRY=3, APV_LOCKMIN=5;
+const apvPinVal=id=>_apvLat((document.getElementById(id)||{}).value||'').trim();
+const apvPinFmt=p=>/^\d{4,8}$/.test(p);
+function apvClearPins(){ ['apvPin','apvPinNew','apvPinNew2'].forEach(id=>{ const e=document.getElementById(id); if(e) e.value=''; }); }
+async function apvPinHash(pin,saltB64){
+  const salt=saltB64?unb64u(saltB64):crypto.getRandomValues(new Uint8Array(16));
+  const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(pin),'PBKDF2',false,['deriveBits']);
+  const bits=await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt,iterations:150000},key,256);
+  return {salt:b64u(salt),hash:b64u(bits)};
+}
+function apvLockLeft(key){ const l=_apvJ(APV_LOCK,{})[key]; return (l&&l.until>Date.now())?Math.ceil((l.until-Date.now())/60000):0; }
+async function apvCheckPin(key,pin){
+  const left=apvLockLeft(key);
+  if(left) return {ok:false,msg:'الاعتماد مقفل لهذا المسؤول بسبب محاولات خاطئة. أعد المحاولة بعد '+left+' دقيقة.'};
+  const c=_apvJ(APV_CREDS,{})[key];
+  if(!c||!c.pin) return {ok:false,msg:'لم يُسجَّل رمز شخصي لهذا المسؤول بعد.'};
+  if(!apvPinFmt(pin)) return {ok:false,msg:'أدخل الرمز الشخصي (4 إلى 8 أرقام).'};
+  const h=await apvPinHash(pin,c.pin.salt), L=_apvJ(APV_LOCK,{}), cur=L[key]||{n:0,until:0};
+  if(h.hash===c.pin.hash){ delete L[key]; _apvSet(APV_LOCK,L); return {ok:true}; }
+  cur.n=(cur.n||0)+1;
+  if(cur.n>=APV_MAXTRY){ cur.n=0; cur.until=Date.now()+APV_LOCKMIN*60000; L[key]=cur; _apvSet(APV_LOCK,L); return {ok:false,msg:'الرمز غير صحيح. تم قفل الاعتماد لهذا المسؤول '+APV_LOCKMIN+' دقائق.'}; }
+  L[key]=cur; _apvSet(APV_LOCK,L);
+  return {ok:false,msg:'الرمز الشخصي غير صحيح. المحاولات المتبقية: '+(APV_MAXTRY-cur.n)+'.'};
+}
+function apvNewPin(){
+  const n1=apvPinVal('apvPinNew'), n2=apvPinVal('apvPinNew2');
+  if(!apvPinFmt(n1)){ apvStatus('اكتب رمزاً جديداً من 4 إلى 8 أرقام.','warn'); return null; }
+  if(n1!==n2){ apvStatus('الرمز الجديد وتأكيده غير متطابقين.','warn'); return null; }
+  return n1;
+}
 async function apvRegister(){
   if(!apvSupported()) return;
   const r=apvRoleInfo();
   if(!r.name){ apvStatus('اكتب اسم المسؤول في الحقل أعلاه أولاً.','warn'); return; }
+  const np=apvNewPin(); if(!np) return;
+  const all=_apvJ(APV_CREDS,{});
+  if(all[r.key]&&all[r.key].pin){ // إعادة التسجيل تتطلب الرمز الحالي كي لا يستبدل غيره بصمة المسؤول
+    const c=await apvCheckPin(r.key,apvPinVal('apvPin')); if(!c.ok){ apvStatus(c.msg,'warn'); return; }
+  }
   try{
     const cred=await navigator.credentials.create({publicKey:{
       challenge:crypto.getRandomValues(new Uint8Array(32)),
@@ -1026,16 +1070,29 @@ async function apvRegister(){
       authenticatorSelection:{authenticatorAttachment:'platform',userVerification:'required',residentKey:'discouraged'},
       timeout:60000
     }});
-    const all=_apvJ(APV_CREDS,{});
-    all[r.key]={id:b64u(cred.rawId), name:r.name};
-    _apvSet(APV_CREDS,all);
-    apvStatus('تم تسجيل بصمة '+r.name+' على هذا الجهاز. يمكنه الآن الاعتماد.','ok');
+    const fresh=_apvJ(APV_CREDS,{});
+    fresh[r.key]={id:b64u(cred.rawId), name:r.name, pin:await apvPinHash(np)};
+    _apvSet(APV_CREDS,fresh); apvClearPins();
+    apvStatus('تم تسجيل بصمة ورمز '+r.name+'. يمكنه الآن الاعتماد.','ok');
   }catch(e){ apvStatus('لم يكتمل التسجيل: '+(e&&e.name==='NotAllowedError'?'أُلغي الطلب أو انتهت المهلة.':(e&&e.message||e)),'warn'); }
+}
+async function apvChangePin(){
+  if(!window.isSecureContext||!window.crypto||!crypto.subtle){ apvStatus('يتطلب فتح الصفحة عبر https أو localhost.','warn'); return; }
+  const r=apvRoleInfo(), c=_apvJ(APV_CREDS,{})[r.key];
+  if(!c||!c.pin){ apvStatus('سجّل بصمة ورمز هذا المسؤول أولاً (الزر 1).','warn'); return; }
+  const np=apvNewPin(); if(!np) return;
+  const ck=await apvCheckPin(r.key,apvPinVal('apvPin')); if(!ck.ok){ apvStatus(ck.msg,'warn'); return; }
+  const all=_apvJ(APV_CREDS,{}); all[r.key].pin=await apvPinHash(np); _apvSet(APV_CREDS,all); apvClearPins();
+  apvStatus('تم تغيير الرمز الشخصي لـ '+r.name+'.','ok');
 }
 async function apvApprove(){
   if(!apvSupported()) return;
   const r=apvRoleInfo(), c=_apvJ(APV_CREDS,{})[r.key];
-  if(!c){ apvStatus('سجّل بصمة هذا المسؤول على الجهاز أولاً (الزر 1).','warn'); return; }
+  if(!c||!c.pin){ apvStatus('سجّل بصمة ورمز هذا المسؤول على الجهاز أولاً (الزر 1).','warn'); return; }
+  const left=apvLockLeft(r.key);
+  if(left){ apvStatus('الاعتماد مقفل لهذا المسؤول. أعد المحاولة بعد '+left+' دقيقة.','warn'); return; }
+  const pin=apvPinVal('apvPin');
+  if(!pin){ apvStatus('أدخل الرمز الشخصي للمسؤول في حقل «الرمز الشخصي الحالي» ثم اضغط اعتماد.','warn'); return; }
   try{
     const hash=await apvStateHash();
     const a=await navigator.credentials.get({publicKey:{
@@ -1043,47 +1100,63 @@ async function apvApprove(){
       allowCredentials:[{type:'public-key',id:unb64u(c.id)}],
       userVerification:'required', timeout:60000
     }});
+    const ck=await apvCheckPin(r.key,pin); apvClearPins();   // الخطوة الثانية: الرمز الشخصي بعد نجاح البصمة
+    if(!ck.ok){ apvStatus(ck.msg,'warn'); return; }
     const d=new Date(), p=n=>String(n).padStart(2,'0');
-    _apvSet(APV_DATA,{
-      role:r.label, name:r.name, hash:_hex(hash),
+    const allA=apvAll();
+    allA[r.key]={
+      key:r.key, role:r.label, name:r.name, hash:_hex(hash), pin:true,
       date:d.getFullYear()+'/'+p(d.getMonth()+1)+'/'+p(d.getDate()),
       time:p(d.getHours())+':'+p(d.getMinutes()),
       cred:b64u(a.rawId).slice(0,8)
-    });
+    };
+    _apvSet(APV_DATA,allA);
     await apvRefresh();
-  }catch(e){ apvStatus('لم يتم الاعتماد: '+(e&&e.name==='NotAllowedError'?'أُلغي الطلب أو فشل التحقق.':(e&&e.message||e)),'warn'); }
+  }catch(e){ apvClearPins(); apvStatus('لم يتم الاعتماد: '+(e&&e.name==='NotAllowedError'?'أُلغي الطلب أو فشل التحقق.':(e&&e.message||e)),'warn'); }
 }
-// معلومات ختم الاعتماد لملف Word (null إن لم يوجد اعتماد)
+// الاعتمادات محفوظة لكل مسؤول على حدة {مفتاح المسؤول: بيانات الاعتماد}
+function apvAll(){
+  let d=_apvJ(APV_DATA,{});
+  if(d&&d.hash&&d.role){ // ترحيل الصيغة السابقة (اعتماد واحد)
+    const k=(SHARED_ROLES.find(r=>r[1]===d.role)||[null])[0]||'manager';
+    const o={}; o[k]=Object.assign({key:k},d); d=o; _apvSet(APV_DATA,d);
+  }
+  return d||{};
+}
+// معلومات الأختام لملف Word: قائمة بكل الاعتمادات
 async function apvExportInfo(){
-  const a=_apvJ(APV_DATA,null); if(!a) return null;
-  let same=true; try{ same=(_hex(await apvStateHash())===a.hash); }catch(e){}
-  return {same, role:a.role, name:a.name, date:_apvLat(a.date), time:_apvLat(a.time),
-          code:a.hash.slice(0,8).toUpperCase().replace(/(.{4})(.{4})/,'$1-$2')};
+  const all=apvAll(), keys=Object.keys(all); if(!keys.length) return [];
+  let h=''; try{ h=_hex(await apvStateHash()); }catch(e){}
+  return keys.map(k=>{ const a=all[k];
+    return {key:k, same:(a.hash===h), role:a.role, name:a.name, date:_apvLat(a.date), time:_apvLat(a.time),
+            code:a.hash.slice(0,8).toUpperCase().replace(/(.{4})(.{4})/,'$1-$2')}; });
 }
 function apvClear(){
-  try{ localStorage.removeItem(APV_DATA); }catch(e){}
+  const k=document.getElementById('apvRole').value, all=apvAll();
+  delete all[k]; _apvSet(APV_DATA,all);
   apvRefresh();
 }
 async function apvRefresh(){
   const box=document.getElementById('approvalStamp'); if(!box) return;
-  const a=_apvJ(APV_DATA,null);
-  if(!a){ box.style.display='none'; box.innerHTML=''; apvStatus('لا يوجد اعتماد حالياً.',''); return; }
-  let same=true;
-  try{ same=(_hex(await apvStateHash())===a.hash); }catch(e){}
-  const code=a.hash.slice(0,8).toUpperCase().replace(/(.{4})(.{4})/,'$1-$2');
-  box.style.cssText='display:block;margin-top:14px;border:2px solid '+(same?'#1b6e2e':'#b42318')+';border-radius:10px;padding:10px 16px;font-family:Cairo,Arial,sans-serif;font-size:13px;line-height:2;direction:rtl;text-align:right;background:#fff;';
-  box.innerHTML=
-    '<div style="font-weight:700;color:'+(same?'#1b6e2e':'#b42318')+';">'+(same?'✔ اعتماد المسؤول ببصمة الجهاز':'⚠ تم تعديل البيانات بعد الاعتماد، يلزم اعتماد جديد')+'</div>'+
-    '<div>'+a.role+': <b>'+a.name+'</b></div>'+
-    '<div>تاريخ الاعتماد: '+_apvLat(a.date)+' &nbsp; الساعة: '+_apvLat(a.time)+'</div>'+
-    '<div>رمز التحقق: '+code+'</div>';
-  apvStatus(same?('تم اعتماد التقرير من '+a.name+' بتاريخ '+_apvLat(a.date)+' الساعة '+_apvLat(a.time)+'.'):'تغيّرت بيانات التقرير بعد الاعتماد. أعد الاعتماد.',same?'ok':'warn');
+  const list=await apvExportInfo(), cur=document.getElementById('apvRole').value;
+  if(!list.length){ box.style.display='none'; box.innerHTML=''; apvStatus('لا يوجد اعتماد حالياً.',''); return; }
+  box.style.cssText='display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;direction:rtl;font-family:Cairo,Arial,sans-serif;';
+  box.innerHTML=list.map(a=>{ const c=a.same?'#1b6e2e':'#b42318';
+    return '<div style="flex:1 1 220px;border:2px solid '+c+';border-radius:10px;padding:8px 14px;font-size:13px;line-height:1.9;text-align:right;background:#fff;">'+
+      '<div style="font-weight:700;color:'+c+';">'+(a.same?'✔ اعتماد ببصمة الجهاز والرمز الشخصي':'⚠ تم تعديل البيانات بعد الاعتماد، يلزم اعتماد جديد')+'</div>'+
+      '<div>'+a.role+': <b>'+a.name+'</b></div>'+
+      '<div>التاريخ: '+a.date+' &nbsp; الساعة: '+a.time+'</div>'+
+      '<div>رمز التحقق: '+a.code+'</div></div>'; }).join('');
+  const m=list.find(a=>a.key===cur);
+  if(!m) apvStatus('لا يوجد اعتماد لهذا المسؤول بعد.','');
+  else apvStatus(m.same?('تم اعتماد التقرير من '+m.name+' بتاريخ '+m.date+' الساعة '+m.time+'.'):'تغيّرت بيانات التقرير بعد الاعتماد. أعد الاعتماد.',m.same?'ok':'warn');
 }
 (function(){
   const sel=document.getElementById('apvRole');
   sel.innerHTML=SHARED_ROLES.map(([k,l])=>'<option value="'+k+'"'+(k==='manager'?' selected':'')+'>'+l+'</option>').join('');
   let t=null; const later=()=>{ clearTimeout(t); t=setTimeout(apvRefresh,700); };
   document.addEventListener('input',later); document.addEventListener('change',later);
+  sel.addEventListener('change',apvRefresh);
   window.addEventListener('load',()=>setTimeout(apvRefresh,800));
 })();
 </script>
@@ -3098,6 +3171,7 @@ async function exportDOCX(){
     const HEAD=/^(قسم\s*حماية\s*المنش[أآا]ت\s*النفطية|استمارة\s*حوادث\s*المراقبة)/;
     let firstHead=true;
     const compact=s=>s.replace(/[\sـ]/g,'');
+    const rolesP=[...bodyEl.children].find(q=>q.localName==='p' && /مدير\s*قسم\s*حماية/.test(text(q).replace(/ـ/g,''))), namesP=rolesP&&rolesP.previousElementSibling;
     [...bodyEl.children].forEach(n=>{
       const ct=n.localName==='p'?compact(text(n)):'';
       // بدايات الصفحات: ترويسات الأقسام + ترويسة استمارة الحوادث «(سري) الرقم /»
@@ -3110,26 +3184,65 @@ async function exportDOCX(){
         // الصفحات 2..الأخيرة: تنزيل المحتوى سطرين (فقرتان فارغتان؛ أولاهما تبدأ الصفحة)
         const e1=mkEmpty(), e2=mkEmpty(); if(grew){ [e1,e2].forEach(e=>{ all(e,'sz').concat(all(e,'szCs')).forEach(x=>x.setAttributeNS(W,'w:val','4')); }); } addPBB(e1);
         bodyEl.insertBefore(e1,anchorN); bodyEl.insertBefore(e2,anchorN);
-      }else if(n.localName==='p' && /^عبيرطلال/.test(ct)){
+      }else if(n.localName==='p' && (/^عبيرطلال/.test(ct) || (APV.length && n===namesP))){
         // أربعة أسطر فارغة قبل التواقيع
         dropEmptiesBefore(n);
         const SIGN_GAP_LINES = 4, gaps=[];
         for(let k=0;k<(grew?1:SIGN_GAP_LINES);k++){ const eg=mkEmpty(); bodyEl.insertBefore(eg,n); gaps.push(eg); }
-        if(APV){ // ختم اعتماد المسؤول ببصمة الجهاز داخل الأسطر الفارغة (لا يغيّر ارتفاع الصفحة)
-          const col=APV.same?'1B6E2E':'B42318';
-          const L=APV.same
-            ? ['اعتماد المسؤول ببصمة الجهاز', APV.role+': '+APV.name, 'التاريخ: '+APV.date+'   الساعة: '+APV.time, 'رمز التحقق: '+APV.code]
-            : ['تم تعديل البيانات بعد الاعتماد - يلزم اعتماد جديد', APV.role+': '+APV.name, 'اعتماد بتاريخ: '+APV.date+'   '+APV.time, 'رمز التحقق: '+APV.code];
-          const lines=grew?[L.join('  |  ')]:L;
-          lines.forEach((ln,k)=>{
-            const e=gaps[k]; if(!e) return;
+        if(APV.length){
+          const XMLNS='http://www.w3.org/XML/1998/namespace', ROW=['plan','internal','external','branchCtl','manager'];
+          const OQ=(getOfficials().qalaa)||{};
+          const AFTER_COLOR=['spacing','w','kern','position','sz','szCs','highlight','u','effect','bdr','shd','fitText','vertAlign','rtl','cs','em','lang'];
+          const colorRun=(r,hex)=>{
+            let rp=kids(r,'rPr')[0]; if(!rp){ rp=doc.createElementNS(W,'w:rPr'); r.insertBefore(rp,r.firstChild); }
+            kids(rp,'color').forEach(x=>rp.removeChild(x));
+            const c=doc.createElementNS(W,'w:color'); c.setAttributeNS(W,'w:val',hex);
+            rp.insertBefore(c,[...rp.children].find(x=>AFTER_COLOR.includes(x.localName))||null);
+          };
+          const setTxt=(t,v)=>{ t.textContent=v; t.setAttributeNS(XMLNS,'xml:space','preserve'); };
+          const mkRunLike=(r,txt)=>{ const nr=doc.createElementNS(W,'w:r'), rp=kids(r,'rPr')[0]; if(rp) nr.appendChild(rp.cloneNode(true));
+            const t=doc.createElementNS(W,'w:t'); setTxt(t,txt); nr.appendChild(t); return nr; };
+          const inRow=grew?[]:APV.filter(a=>ROW.includes(a.key)&&OQ[a.key]&&all(n,'t').some(t=>t.textContent.includes(OQ[a.key])));
+          const rest=APV.filter(a=>!inRow.includes(a));
+          // (1) فوق اسم كل مسؤول: نسخة طبق الأصل من سطر الأسماء، الأسماء فيها بيضاء (غير مرئية) والختم بدل اسم المسؤول المعتمِد
+          //     فيبدأ من الموضع الأفقي نفسه، وتحلّ هذه الأسطر محلّ الأسطر الفارغة بالارتفاع نفسه فلا يتحرك سطر الأسماء
+          if(inRow.length){
+            const nLines=3, LINE_H=336; // 336 = ارتفاع السطر الفارغ الأصلي (12pt × 1.15 × 1.22) فيبقى سطر الأسماء في مكانه تماماً
+            const txtFor=(a,k)=> !a.same ? ['✖ تعديل بعد','الاعتماد','اعتمد ثانيةً'][k] :
+              [ '✔ معتمد '+a.time, a.date, a.code ][k];
+            for(let k=0;k<nLines;k++){
+              const tgt=gaps[gaps.length-nLines+k]; if(!tgt) continue;
+              const c=n.cloneNode(true);
+              [...c.attributes].filter(x=>/paraId|textId/.test(x.name)).forEach(x=>c.removeAttribute(x.name));
+              let pPr=kids(c,'pPr')[0], sp=pPr&&kids(pPr,'spacing')[0];
+              if(sp){ sp.setAttributeNS(W,'w:before','0'); sp.setAttributeNS(W,'w:after','0'); sp.setAttributeNS(W,'w:line',String(LINE_H)); sp.setAttributeNS(W,'w:lineRule','exact'); }
+              kids(c,'r').forEach(r=>colorRun(r,'FFFFFF'));
+              inRow.forEach(a=>{
+                const N=OQ[a.key], r=kids(c,'r').find(x=>all(x,'t').some(t=>t.textContent.includes(N)));
+                if(!r) return;
+                const t=all(r,'t').find(x=>x.textContent.includes(N)), full=t.textContent, i=full.indexOf(N);
+                let pre=full.slice(0,i), post=full.slice(i+N.length), st=txtFor(a,k);
+                const diff=N.length-st.length;
+                if(diff>0) st+=' '.repeat(diff);
+                else if(diff<0){ const m=post.match(/^ */)[0].length; post=post.slice(Math.min(m,-diff)); }
+                setTxt(t,pre);
+                const mid=mkRunLike(r,st); colorRun(mid,a.same?'1B6E2E':'B42318');
+                r.parentNode.insertBefore(mid,r.nextSibling);
+                if(post){ const pr=mkRunLike(r,post); colorRun(pr,'FFFFFF'); mid.parentNode.insertBefore(pr,mid.nextSibling); }
+              });
+              bodyEl.replaceChild(c,tgt); gaps[gaps.length-nLines+k]=c;
+            }
+          }
+          // (2) مسؤول لا يظهر اسمه في سطر التواقيع (مسؤول الوجبة/الوحدة/الشعبة...): سطر نصي في أول سطر فارغ
+          rest.forEach((a,idx)=>{
+            const e=gaps[idx]; if(!e||e.parentNode!==bodyEl||all(e,'t').length) return;
             const pPr=kids(e,'pPr')[0]; pPr.insertBefore(doc.createElementNS(W,'w:bidi'),pPr.firstChild);
             const r=doc.createElementNS(W,'w:r'), rp=doc.createElementNS(W,'w:rPr');
-            const mk=(n,v)=>{ const x=doc.createElementNS(W,'w:'+n); if(v!=null) x.setAttributeNS(W,'w:val',v); return x; };
-            const fn=doc.createElementNS(W,'w:rFonts'); ['ascii','hAnsi','cs'].forEach(a=>fn.setAttributeNS(W,'w:'+a,'Times New Roman'));
-            [fn,mk('b'),mk('bCs'),mk('color',col),mk('sz',grew?'16':'20'),mk('szCs',grew?'16':'20'),mk('rtl')].forEach(x=>rp.appendChild(x));
-            const t=doc.createElementNS(W,'w:t'); t.textContent=ln; t.setAttributeNS('http://www.w3.org/XML/1998/namespace','xml:space','preserve');
-            r.appendChild(rp); r.appendChild(t); e.appendChild(r);
+            const mk=(nm,v)=>{ const x=doc.createElementNS(W,'w:'+nm); if(v!=null) x.setAttributeNS(W,'w:val',v); return x; };
+            const fn=doc.createElementNS(W,'w:rFonts'); ['ascii','hAnsi','cs'].forEach(q=>fn.setAttributeNS(W,'w:'+q,'Times New Roman'));
+            [fn,mk('b'),mk('bCs'),mk('color',a.same?'1B6E2E':'B42318'),mk('sz','16'),mk('szCs','16'),mk('rtl')].forEach(x=>rp.appendChild(x));
+            const t=doc.createElementNS(W,'w:t'); t.textContent=(a.same?'✔ ':'✖ ')+a.role+': '+a.name+' - اعتماد ببصمة الجهاز والرمز الشخصي '+a.date+' '+a.time+' - '+a.code;
+            t.setAttributeNS(XMLNS,'xml:space','preserve'); r.appendChild(rp); r.appendChild(t); e.appendChild(r);
           });
         }
       }else if(n===tables[6] || (n.localName==='p' && (raqmSet.has(n)||ct==='الرقم/'))){
