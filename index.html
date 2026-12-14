@@ -1053,6 +1053,13 @@ async function apvApprove(){
     await apvRefresh();
   }catch(e){ apvStatus('لم يتم الاعتماد: '+(e&&e.name==='NotAllowedError'?'أُلغي الطلب أو فشل التحقق.':(e&&e.message||e)),'warn'); }
 }
+// معلومات ختم الاعتماد لملف Word (null إن لم يوجد اعتماد)
+async function apvExportInfo(){
+  const a=_apvJ(APV_DATA,null); if(!a) return null;
+  let same=true; try{ same=(_hex(await apvStateHash())===a.hash); }catch(e){}
+  return {same, role:a.role, name:a.name, date:_apvLat(a.date), time:_apvLat(a.time),
+          code:a.hash.slice(0,8).toUpperCase().replace(/(.{4})(.{4})/,'$1-$2')};
+}
 function apvClear(){
   try{ localStorage.removeItem(APV_DATA); }catch(e){}
   apvRefresh();
@@ -3016,6 +3023,27 @@ async function exportDOCX(){
         }
       }
     });
+  }
+  { // ختم اعتماد المسؤول ببصمة الجهاز: إطار عائم مثبّت على الصفحة (لا يزيح أي محتوى) في المساحة الفارغة فوق التواقيع بصفحة القلعة
+    const AP=await apvExportInfo();
+    if(AP){
+      const body3=doc.getElementsByTagNameNS(W,'body')[0];
+      const host=[...body3.children].find(n=>n.localName==='p' &&
+        /مدير\s*قسم\s*حماية/.test(all(n,'t').map(t=>t.textContent).join('').replace(/ـ/g,'')));
+      if(host){
+        const x=v=>String(v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+        const col=AP.same?'1B6E2E':'B42318';
+        const lines=[AP.same?'اعتماد المسؤول ببصمة الجهاز':'تم تعديل البيانات بعد الاعتماد - يلزم اعتماد جديد',
+          AP.role+': '+AP.name, 'التاريخ: '+AP.date+'   الساعة: '+AP.time, 'رمز التحقق: '+AP.code];
+        const bd=s=>'<w:'+s+' w:val="single" w:sz="8" w:space="3" w:color="'+col+'"/>';
+        const xml='<w:p xmlns:w="'+W+'"><w:pPr><w:framePr w:w="6400" w:hRule="auto" w:hSpace="0" w:wrap="through" w:vAnchor="page" w:hAnchor="page" w:x="450" w:y="9400"/>'+
+          '<w:pBdr>'+bd('top')+bd('left')+bd('bottom')+bd('right')+'</w:pBdr><w:bidi/><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/></w:pPr>'+
+          '<w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/><w:b/><w:bCs/><w:color w:val="'+col+'"/><w:sz w:val="20"/><w:szCs w:val="20"/><w:rtl/></w:rPr>'+
+          lines.map(l=>'<w:t xml:space="preserve">'+x(l)+'</w:t>').join('<w:br/>')+'</w:r></w:p>';
+        const node=doc.importNode(new DOMParser().parseFromString(xml,'application/xml').documentElement,true);
+        body3.insertBefore(node,host);
+      }
+    }
   }
   { // محاذاة «لغاية /» تحت «التاريخ /» مباشرة: سطر «لغاية» يُبنى بنفس بادئة سطر الترويسة (نسخ مطابقة بلون أبيض غير مرئي)
     // فتقع حافة «لغاية» اليمنى عند حافة «التاريخ» تماماً أياً كان عرض الخط أو أسماء الأيام، والخط المائل بنفس موضع خط «التاريخ /».
