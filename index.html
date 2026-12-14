@@ -3199,6 +3199,11 @@ async function exportDOCX(){
             const c=doc.createElementNS(W,'w:color'); c.setAttributeNS(W,'w:val',hex);
             rp.insertBefore(c,[...rp.children].find(x=>AFTER_COLOR.includes(x.localName))||null);
           };
+          const AFTER_SZ=['highlight','u','effect','bdr','shd','fitText','vertAlign','rtl','cs','em','lang'];
+          const sizeRun=(r,v)=>{ const rp=kids(r,'rPr')[0]; if(!rp) return;
+            ['sz','szCs'].forEach(nm=>kids(rp,nm).forEach(x=>rp.removeChild(x)));
+            const ref=[...rp.children].find(x=>AFTER_SZ.includes(x.localName))||null;
+            ['sz','szCs'].forEach(nm=>{ const e=doc.createElementNS(W,'w:'+nm); e.setAttributeNS(W,'w:val',String(v)); rp.insertBefore(e,ref); }); };
           const setTxt=(t,v)=>{ t.textContent=v; t.setAttributeNS(XMLNS,'xml:space','preserve'); };
           const mkRunLike=(r,txt)=>{ const nr=doc.createElementNS(W,'w:r'), rp=kids(r,'rPr')[0]; if(rp) nr.appendChild(rp.cloneNode(true));
             const t=doc.createElementNS(W,'w:t'); setTxt(t,txt); nr.appendChild(t); return nr; };
@@ -3208,8 +3213,10 @@ async function exportDOCX(){
           //     فيبدأ من الموضع الأفقي نفسه، وتحلّ هذه الأسطر محلّ الأسطر الفارغة بالارتفاع نفسه فلا يتحرك سطر الأسماء
           if(inRow.length){
             const nLines=3, LINE_H=336; // 336 = ارتفاع السطر الفارغ الأصلي (12pt × 1.15 × 1.22) فيبقى سطر الأسماء في مكانه تماماً
-            const txtFor=(a,k)=> !a.same ? ['✖ تعديل بعد','الاعتماد','اعتمد ثانيةً'][k] :
-              [ '✔ معتمد '+a.time, a.date, a.code ][k];
+            const txtFor=(a,k)=> [
+              a.same?'اعتماد ببصمة الجهاز والرمز الشخصي':'✖ تعديل بعد الاعتماد - يلزم اعتماد جديد',
+              a.date,
+              a.time+' - '+a.code ][k];
             for(let k=0;k<nLines;k++){
               const tgt=gaps[gaps.length-nLines+k]; if(!tgt) continue;
               const c=n.cloneNode(true);
@@ -3222,11 +3229,14 @@ async function exportDOCX(){
                 if(!r) return;
                 const t=all(r,'t').find(x=>x.textContent.includes(N)), full=t.textContent, i=full.indexOf(N);
                 let pre=full.slice(0,i), post=full.slice(i+N.length), st=txtFor(a,k);
-                const diff=N.length-st.length;
+                const diff=N.length-Math.ceil(st.length*0.95); // الختم بخط 8pt لكن الأحرف اللاتينية والأرقام أعرض، فنحتسب نحو 0.95 من عدد الأحرف
                 if(diff>0) st+=' '.repeat(diff);
-                else if(diff<0){ const m=post.match(/^ */)[0].length; post=post.slice(Math.min(m,-diff)); }
+                else if(diff<0){ // الزيادة تُؤخذ من فراغات ما بعد الاسم، وإن لم تكفِ فمن فراغات ما قبله، كي لا ينزلق السطر أو يلتف
+                  let need=-diff; const m=post.match(/^ */)[0].length, tk=Math.min(m,need); post=post.slice(tk); need-=tk;
+                  if(need>0){ const mp=pre.match(/ *$/)[0].length, tp=Math.min(mp,need); pre=pre.slice(0,pre.length-tp); }
+                }
                 setTxt(t,pre);
-                const mid=mkRunLike(r,st); colorRun(mid,a.same?'1B6E2E':'B42318');
+                const mid=mkRunLike(r,st); colorRun(mid,a.same?'1B6E2E':'B42318'); sizeRun(mid,16);
                 r.parentNode.insertBefore(mid,r.nextSibling);
                 if(post){ const pr=mkRunLike(r,post); colorRun(pr,'FFFFFF'); mid.parentNode.insertBefore(pr,mid.nextSibling); }
               });
