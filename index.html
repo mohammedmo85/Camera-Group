@@ -3204,6 +3204,16 @@ async function exportDOCX(){
             ['sz','szCs'].forEach(nm=>kids(rp,nm).forEach(x=>rp.removeChild(x)));
             const ref=[...rp.children].find(x=>AFTER_SZ.includes(x.localName))||null;
             ['sz','szCs'].forEach(nm=>{ const e=doc.createElementNS(W,'w:'+nm); e.setAttributeNS(W,'w:val',String(v)); rp.insertBefore(e,ref); }); };
+          // نموذج ثابت لعرض النص (بالنقطة) يقارب خط Times New Roman العريض، كي لا يتأثر التوسيط بخطوط الجهاز الذي يولّد الملف
+          const measurePt=(txt,pt)=>{ let em=0;
+            for(const ch of String(txt)){
+              if(ch===' ') em+=0.25;
+              else if(/[0-9]/.test(ch)) em+=0.5;
+              else if(/[A-Za-z]/.test(ch)) em+=0.58;
+              else if(/[-:\/.·]/.test(ch)) em+=0.3;
+              else if(/[\u0600-\u06FF]/.test(ch)) em+=0.43;
+              else em+=0.5;
+            } return em*pt; };
           const setTxt=(t,v)=>{ t.textContent=v; t.setAttributeNS(XMLNS,'xml:space','preserve'); };
           const mkRunLike=(r,txt)=>{ const nr=doc.createElementNS(W,'w:r'), rp=kids(r,'rPr')[0]; if(rp) nr.appendChild(rp.cloneNode(true));
             const t=doc.createElementNS(W,'w:t'); setTxt(t,txt); nr.appendChild(t); return nr; };
@@ -3229,14 +3239,21 @@ async function exportDOCX(){
                 if(!r) return;
                 const t=all(r,'t').find(x=>x.textContent.includes(N)), full=t.textContent, i=full.indexOf(N);
                 let pre=full.slice(0,i), post=full.slice(i+N.length), st=txtFor(a,k);
-                const diff=N.length-Math.ceil(st.length*0.95); // الختم بخط 8pt لكن الأحرف اللاتينية والأرقام أعرض، فنحتسب نحو 0.95 من عدد الأحرف
-                if(diff>0) st+=' '.repeat(diff);
-                else if(diff<0){ // الزيادة تُؤخذ من فراغات ما بعد الاسم، وإن لم تكفِ فمن فراغات ما قبله، كي لا ينزلق السطر أو يلتف
-                  let need=-diff; const m=post.match(/^ */)[0].length, tk=Math.min(m,need); post=post.slice(tk); need-=tk;
-                  if(need>0){ const mp=pre.match(/ *$/)[0].length, tp=Math.min(mp,need); pre=pre.slice(0,pre.length-tp); }
+                // توسيط السطر فوق وسط الاسم: نقيس عرض الاسم (10pt) وعرض الختم (8pt) ونوزّع الفرق بالتساوي على جانبيه
+                const fpt=(k===0?7:8), wN=measurePt(N,10), wS=measurePt(st,fpt), sp8=measurePt(' ',fpt)||2, sp10=measurePt(' ',10)||2.5, delta=wN-wS;
+                if(delta>=0){ const e='\u00A0'.repeat(Math.max(0,Math.floor(delta/2/sp8))); st=e+st+e; } // فراغات غير قابلة للكسر كي لا تُهمل الفراغات الأخيرة في آخر السطر
+                else{ // الختم أعرض من الاسم: يمتد بالتساوي نحو الجانبين على حساب الفراغات المجاورة فيبقى باقي السطر في موضعه
+                  const each=Math.ceil((-delta)/2/sp10);
+                  const ts=all(c,'t'), ix=ts.indexOf(t);
+                  const takePre=n0=>{ let need=n0; const m=pre.match(/ *$/)[0].length, tk=Math.min(m,need); pre=pre.slice(0,pre.length-tk); need-=tk;
+                    for(let j=ix-1;j>=0&&need>0;j--){ const tx=ts[j].textContent, mm=tx.match(/ *$/)[0].length, k2=Math.min(mm,need); if(k2){ setTxt(ts[j],tx.slice(0,tx.length-k2)); need-=k2; } if(mm<tx.length) break; } return need; };
+                  const takePost=n0=>{ let need=n0; const m=post.match(/^ */)[0].length, tk=Math.min(m,need); post=post.slice(tk); need-=tk;
+                    for(let j=ix+1;j<ts.length&&need>0;j++){ const tx=ts[j].textContent, mm=tx.match(/^ */)[0].length, k2=Math.min(mm,need); if(k2){ setTxt(ts[j],tx.slice(k2)); need-=k2; } if(mm<tx.length) break; } return need; };
+                  let lp=takePre(each), lq=takePost(each);
+                  if(lq>0) takePre(lq); else if(lp>0) takePost(lp); // إن لم تتوفر فراغات في جانب أُخذ الباقي من الجانب الآخر كي لا يلتف السطر
                 }
                 setTxt(t,pre);
-                const mid=mkRunLike(r,st); colorRun(mid,a.same?'1B6E2E':'B42318'); sizeRun(mid,16);
+                const mid=mkRunLike(r,st); colorRun(mid,a.same?'1B6E2E':'B42318'); sizeRun(mid,fpt*2);
                 r.parentNode.insertBefore(mid,r.nextSibling);
                 if(post){ const pr=mkRunLike(r,post); colorRun(pr,'FFFFFF'); mid.parentNode.insertBefore(pr,mid.nextSibling); }
               });
