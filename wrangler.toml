@@ -1,0 +1,19 @@
+# إعداد خادم اعتماد متابعة الكاميرات على Cloudflare Workers
+# مهم: الاسم أدناه يجب أن يطابق اسم المشروع الذي تكتبه في لوحة Cloudflare عند الربط بـ GitHub.
+name = "camera-approval"
+main = "worker.js"
+compatibility_date = "2025-01-01"
+
+# تخزين الاعتمادات: كائن دائم بقاعدة SQLite (يُنشأ تلقائياً عند أول نشر)
+[[durable_objects.bindings]]
+name = "STORE"
+class_name = "Store"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Store"]
+
+[vars]
+# عنوان صفحتكم على GitHub Pages (المصدر فقط بلا مسار)
+ORIGIN = "https://mohammedmo85.github.io"
+TZ_NAME = "Asia/Baghdad"

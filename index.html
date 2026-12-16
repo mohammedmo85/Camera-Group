@@ -6,6 +6,7 @@
 <title>الموقف اليومي لكاميرات المراقبة</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Naskh+Arabic:wght@400;500;600;700&family=Cairo:wght@400;600;700;800&family=Aref+Ruqaa:wght@400;700&display=swap" rel="stylesheet">
+<script src="config.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <style>
@@ -922,6 +923,7 @@
         <label>الرمز الشخصي الحالي <input type="password" id="apvPin" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="يُدخله المسؤول بنفسه"></label>
         <label>رمز جديد (عند التسجيل/التغيير) <input type="password" id="apvPinNew" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="4 إلى 8 أرقام"></label>
         <label>تأكيد الرمز الجديد <input type="password" id="apvPinNew2" inputmode="numeric" maxlength="8" autocomplete="off"></label>
+        <label id="apvAdminWrap" style="display:none;">رمز المشرف (للتسجيل الأول على الخادم) <input type="password" id="apvAdmin" autocomplete="off" placeholder="يعطيه مشرف النظام"></label>
       </div>
       <div class="off-actions">
         <button class="btn btn-ghost" type="button" onclick="apvRegister()">1) تسجيل البصمة والرمز</button>
@@ -930,6 +932,7 @@
         <button class="btn btn-ghost" type="button" onclick="apvClear()">إلغاء الاعتماد</button>
       </div>
       <p class="approve-status" id="apvStatus"></p>
+      <p class="off-hint" id="apvSrvNote" style="display:none;font-weight:700;"></p>
       <p class="off-hint">يسجّل كل مسؤول بصمة جهازه ورمزه الشخصي بنفسه (يبقى الرمز سرياً ولا يعرفه غيره). عند الاعتماد تُطلب البصمة أولاً ثم الرمز، ولا يتم الاعتماد بدون الاثنين. بعد 3 محاولات خاطئة يُقفل الاعتماد لهذا المسؤول 5 دقائق. لا تُحفظ صورة البصمة ولا الرمز نفسه (يُحفظ ناتج تشفيره فقط). يظهر ختم الاعتماد أسفل التقرير في PDF وJPG والطباعة، وفي ملف Word فوق اسم المسؤول نفسه دون تغيير موقعه. يمكن لعدة مسؤولين الاعتماد معاً، ومنهم مسؤول المتابعة اليومية لكل غرفة (يُختار من القائمة، واسمه من خانة «مسؤول المتابعة اليومية» أعلاه). يعمل على رابط https أو localhost فقط.</p>
     </div>
     <p class="off-hint">تُحفظ الأسماء تلقائياً وتظهر في كل مرة، وتُكتب في ملف Word المُصدَّر: مسؤول المتابعة اليومية في صفحة كل غرفة (عرفة، القلعة، المنظومات التابعة للواء شرطة الطاقة الأول)، وبقية الأسماء في صفحة القلعة واستمارة حوادث المراقبة. خانة فارغة = لا يظهر اسم.</p>
@@ -1004,7 +1007,8 @@ const _apvSet=(k,v)=>{ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e)
 const b64u=buf=>btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 const unb64u=str=>{ str=str.replace(/-/g,'+').replace(/_/g,'/'); while(str.length%4) str+='='; return Uint8Array.from(atob(str),c=>c.charCodeAt(0)); };
 const _apvLat=t=>String(t).replace(/[٠-٩]/g,c=>c.charCodeAt(0)-1632);
-function apvStatus(msg,cls){ const e=document.getElementById('apvStatus'); if(e){ e.textContent=msg; e.className='approve-status '+(cls||''); } }
+let _apvT=0;   // وقت آخر رسالة نتيجة لإجراء المستخدم: التحديث التلقائي لا يمحوها قبل 6 ثوانٍ
+function apvStatus(msg,cls,auto){ if(auto){ if(Date.now()-_apvT<6000) return; } else _apvT=Date.now(); const e=document.getElementById('apvStatus'); if(e){ e.textContent=msg; e.className='approve-status '+(cls||''); } }
 function apvSupported(){
   if(!window.PublicKeyCredential || !navigator.credentials){ apvStatus('هذا المتصفح لا يدعم التحقق بالبصمة.','warn'); return false; }
   if(!window.isSecureContext){ apvStatus('التحقق بالبصمة يتطلب فتح الصفحة عبر رابط https أو localhost.','warn'); return false; }
@@ -1027,7 +1031,7 @@ const _hex=u8=>[...u8].map(b=>b.toString(16).padStart(2,'0')).join('');
 const APV_LOCK='camera_approval_lock_v1', APV_MAXTRY=3, APV_LOCKMIN=5;
 const apvPinVal=id=>_apvLat((document.getElementById(id)||{}).value||'').trim();
 const apvPinFmt=p=>/^\d{4,8}$/.test(p);
-function apvClearPins(){ ['apvPin','apvPinNew','apvPinNew2'].forEach(id=>{ const e=document.getElementById(id); if(e) e.value=''; }); }
+function apvClearPins(){ ['apvPin','apvPinNew','apvPinNew2','apvAdmin'].forEach(id=>{ const e=document.getElementById(id); if(e) e.value=''; }); }
 async function apvPinHash(pin,saltB64){
   const salt=saltB64?unb64u(saltB64):crypto.getRandomValues(new Uint8Array(16));
   const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(pin),'PBKDF2',false,['deriveBits']);
@@ -1055,6 +1059,7 @@ function apvNewPin(){
   return n1;
 }
 async function apvRegister(){
+  if(APV_SRV) return srvRegister();
   if(!apvSupported()) return;
   const r=apvRoleInfo();
   if(!r.name){ apvStatus('اكتب اسم المسؤول في الحقل أعلاه أولاً.','warn'); return; }
@@ -1079,6 +1084,7 @@ async function apvRegister(){
   }catch(e){ apvStatus('لم يكتمل التسجيل: '+(e&&e.name==='NotAllowedError'?'أُلغي الطلب أو انتهت المهلة.':(e&&e.message||e)),'warn'); }
 }
 async function apvChangePin(){
+  if(APV_SRV) return srvChangePin();
   if(!window.isSecureContext||!window.crypto||!crypto.subtle){ apvStatus('يتطلب فتح الصفحة عبر https أو localhost.','warn'); return; }
   const r=apvRoleInfo(), c=_apvJ(APV_CREDS,{})[r.key];
   if(!c||!c.pin){ apvStatus('سجّل بصمة ورمز هذا المسؤول أولاً (الزر 1).','warn'); return; }
@@ -1088,6 +1094,7 @@ async function apvChangePin(){
   apvStatus('تم تغيير الرمز الشخصي لـ '+r.name+'.','ok');
 }
 async function apvApprove(){
+  if(APV_SRV) return srvApprove();
   if(!apvSupported()) return;
   const r=apvRoleInfo(), c=_apvJ(APV_CREDS,{})[r.key];
   if(!c||!c.pin){ apvStatus('سجّل بصمة ورمز هذا المسؤول على الجهاز أولاً (الزر 1).','warn'); return; }
@@ -1113,7 +1120,7 @@ async function apvApprove(){
       cred:b64u(a.rawId).slice(0,8)
     };
     _apvSet(APV_DATA,allA);
-    await apvRefresh();
+    _apvT=0; await apvRefresh();   // رسالة النجاح تأتي من التحديث نفسه
   }catch(e){ apvClearPins(); apvStatus('لم يتم الاعتماد: '+(e&&e.name==='NotAllowedError'?'أُلغي الطلب أو فشل التحقق.':(e&&e.message||e)),'warn'); }
 }
 // الاعتمادات محفوظة لكل مسؤول على حدة {مفتاح المسؤول: بيانات الاعتماد}
@@ -1127,6 +1134,7 @@ function apvAll(){
 }
 // معلومات الأختام لملف Word: قائمة بكل الاعتمادات
 async function apvExportInfo(){
+  if(APV_SRV) return srvExportInfo();
   const all=apvAll(), keys=Object.keys(all); if(!keys.length) return [];
   let h=''; try{ h=_hex(await apvStateHash()); }catch(e){}
   return keys.map(k=>{ const a=all[k];
@@ -1158,27 +1166,106 @@ async function apvPreExport(label){
   return true;
 }
 function apvClear(){
+  if(APV_SRV) return srvClear();
   const k=document.getElementById('apvRole').value, all=apvAll();
   delete all[k]; _apvSet(APV_DATA,all);
-  apvRefresh();
+  _apvT=0; apvRefresh();
 }
 async function apvRefresh(){
   const box=document.getElementById('approvalStamp'); if(!box) return;
   const list=await apvExportInfo(), cur=document.getElementById('apvRole').value;
-  if(!list.length){ box.style.display='none'; box.innerHTML=''; apvStatus('لا يوجد اعتماد حالياً.',''); return; }
+  if(!list.length){ box.style.display='none'; box.innerHTML=''; apvStatus('لا يوجد اعتماد حالياً.','',true); return; }
   box.style.cssText='display:block;';
   box.innerHTML=apvStampHtml(list,14);
   const m=list.find(a=>a.key===cur);
-  if(!m) apvStatus('لا يوجد اعتماد لهذا المسؤول بعد.','');
-  else apvStatus(m.same?('تم اعتماد التقرير من '+m.name+' بتاريخ '+m.date+' الساعة '+m.time+'.'):'تغيّرت بيانات التقرير بعد الاعتماد. أعد الاعتماد.',m.same?'ok':'warn');
+  if(!m) apvStatus('لا يوجد اعتماد لهذا المسؤول بعد.','',true);
+  else apvStatus(m.same?('تم اعتماد التقرير من '+m.name+' بتاريخ '+m.date+' الساعة '+m.time+'.'):'تغيّرت بيانات التقرير بعد الاعتماد. أعد الاعتماد.',m.same?'ok':'warn',true);
 }
 (function(){
   const sel=document.getElementById('apvRole');
   sel.innerHTML=SHARED_ROLES.concat(FOLLOWUP_ROLES).map(([k,l])=>'<option value="'+k+'"'+(k==='manager'?' selected':'')+'>'+l+'</option>').join('');
   let t=null; const later=()=>{ clearTimeout(t); t=setTimeout(apvRefresh,700); };
   document.addEventListener('input',later); document.addEventListener('change',later);
-  sel.addEventListener('change',apvRefresh);
+  sel.addEventListener('change',()=>{ _apvT=0; apvRefresh(); });
   window.addEventListener('load',()=>setTimeout(apvRefresh,800));
+})();
+
+/* ===== وضع الخادم المركزي: يُفعَّل تلقائياً عند فتح الصفحة من الخادم (api/ping) ===== */
+// عنوان الخادم المركزي (Cloudflare) يُقرأ من الملف الصغير config.js بجانب هذه الصفحة (window.APV_API_BASE).
+// إن كان فارغاً أو غير موجود تعمل الصفحة بالنمط المحلي (اعتماد محفوظ على كل جهاز بمفرده).
+const APV_API_BASE=(typeof window.APV_API_BASE==='string'?window.APV_API_BASE.trim():'');
+const apvApiUrl=p=>(APV_API_BASE?APV_API_BASE.replace(/\/+$/,'')+'/':'')+'api/'+p;
+let APV_SRV=false;
+const apvReportId=()=>{ const st=collectState(); return (st.dateFrom||'')+'|'+(st.dateTo||''); };
+async function srvApi(path,body){
+  try{
+    const r=body?await fetch(apvApiUrl(path),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}):await fetch(apvApiUrl(path),{cache:'no-store'});
+    return await r.json();
+  }catch(e){ return {ok:false,msg:'تعذّر الاتصال بالخادم المركزي.'}; }
+}
+async function srvExportInfo(){
+  const j=await srvApi('approvals?report='+encodeURIComponent(apvReportId()));
+  if(!j.ok) return [];
+  let h=''; try{ h=_hex(await apvStateHash()); }catch(e){}
+  return (j.list||[]).map(a=>({key:a.key, same:(a.hash===h), role:a.role, name:a.name, date:_apvLat(a.date), time:_apvLat(a.time),
+    code:a.hash.slice(0,8).toUpperCase().replace(/(.{4})(.{4})/,'$1-$2')}));
+}
+async function srvRegister(){
+  if(!apvSupported()) return;
+  const r=apvRoleInfo();
+  if(!r.name){ apvStatus('اكتب اسم المسؤول في الحقل أعلاه أولاً.','warn'); return; }
+  const np=apvNewPin(); if(!np) return;
+  const b=await srvApi('reg/begin',{key:r.key,role:r.label,name:r.name,pinNew:np,pin:apvPinVal('apvPin'),adminCode:(document.getElementById('apvAdmin').value||'').trim()});
+  if(!b.ok){ apvStatus(b.msg,'warn'); return; }
+  try{
+    const cred=await navigator.credentials.create({publicKey:{
+      challenge:unb64u(b.challenge), rp:{name:'متابعة الكاميرات اليومية',id:b.rpId},
+      user:{id:unb64u(b.userId), name:r.label, displayName:r.name},
+      pubKeyCredParams:[{type:'public-key',alg:-7},{type:'public-key',alg:-257}],
+      authenticatorSelection:{authenticatorAttachment:'platform',userVerification:'required',residentKey:'discouraged'},
+      attestation:'none', timeout:60000
+    }});
+    const f=await srvApi('reg/finish',{key:r.key,token:b.token,clientDataJSON:b64u(cred.response.clientDataJSON),attestationObject:b64u(cred.response.attestationObject)});
+    apvClearPins(); if(f.ok) await apvRefresh(); apvStatus(f.msg,f.ok?'ok':'warn');
+  }catch(e){ apvClearPins(); apvStatus('لم يكتمل التسجيل: '+(e&&e.name==='NotAllowedError'?'أُلغي الطلب أو انتهت المهلة.':(e&&e.message||e)),'warn'); }
+}
+async function srvChangePin(){
+  const r=apvRoleInfo(), np=apvNewPin(); if(!np) return;
+  const f=await srvApi('pin/change',{key:r.key,pin:apvPinVal('apvPin'),pinNew:np});
+  apvClearPins(); apvStatus(f.msg,f.ok?'ok':'warn');
+}
+async function srvApprove(){
+  if(!apvSupported()) return;
+  const r=apvRoleInfo(), pin=apvPinVal('apvPin');
+  if(!pin){ apvStatus('أدخل الرمز الشخصي للمسؤول في حقل «الرمز الشخصي الحالي» ثم اضغط اعتماد.','warn'); return; }
+  const hash=await apvStateHash(), report=apvReportId();
+  const b=await srvApi('approve/begin',{key:r.key,report,stateHash:_hex(hash)});
+  if(!b.ok){ apvClearPins(); apvStatus(b.msg,'warn'); return; }
+  try{
+    const nonce=unb64u(b.nonce), cat=new Uint8Array(nonce.length+hash.length); cat.set(nonce); cat.set(hash,nonce.length);
+    const challenge=new Uint8Array(await crypto.subtle.digest('SHA-256',cat));   // التحدّي = H(رقم الخادم + بصمة بيانات التقرير)
+    const a=await navigator.credentials.get({publicKey:{challenge, rpId:b.rpId, allowCredentials:[{type:'public-key',id:unb64u(b.credId)}], userVerification:'required', timeout:60000}});
+    const f=await srvApi('approve/finish',{key:r.key,nonce:b.nonce,pin,credId:b64u(a.rawId),
+      clientDataJSON:b64u(a.response.clientDataJSON),authenticatorData:b64u(a.response.authenticatorData),signature:b64u(a.response.signature)});
+    apvClearPins(); await apvRefresh(); apvStatus(f.msg,f.ok?'ok':'warn');
+  }catch(e){ apvClearPins(); apvStatus('لم يتم الاعتماد: '+(e&&e.name==='NotAllowedError'?'أُلغي الطلب أو فشل التحقق.':(e&&e.message||e)),'warn'); }
+}
+async function srvClear(){
+  const r=apvRoleInfo(), pin=apvPinVal('apvPin');
+  if(!pin){ apvStatus('أدخل الرمز الشخصي لإلغاء الاعتماد.','warn'); return; }
+  const f=await srvApi('approve/clear',{key:r.key,report:apvReportId(),pin});
+  apvClearPins(); await apvRefresh(); apvStatus(f.msg,f.ok?'ok':'warn');
+}
+(function(){
+  const note=document.getElementById('apvSrvNote');
+  fetch(apvApiUrl('ping'),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{
+    if(!j||!j.ok) throw 0;
+    APV_SRV=true; const w=document.getElementById('apvAdminWrap'); if(w) w.style.display='';
+    if(note){ note.style.display=''; note.style.color='#1b6e2e'; note.textContent='✔ متصل بالخادم المركزي: تظهر اعتمادات كل المسؤولين من أي جهاز.'; }
+    apvRefresh(); setInterval(()=>{ if(!document.hidden) apvRefresh(); },30000);   // تظهر اعتمادات الأجهزة الأخرى تلقائياً
+  }).catch(()=>{
+    if(APV_API_BASE && note){ note.style.display=''; note.style.color='#b42318'; note.textContent='⚠ تعذّر الاتصال بالخادم المركزي، لذلك يعمل الاعتماد محلياً على هذا الجهاز فقط ولن يراه الآخرون. تأكد من الإنترنت ثم أعد فتح الصفحة.'; }
+  });
 })();
 </script>
 
@@ -3189,8 +3276,8 @@ async function exportDOCX(){
     });
     return c;
   };
-  { // ختم اعتماد مسؤول المتابعة اليومية: بجوار اسمه في سطره نفسه داخل صفحة كل غرفة (بلا سطر جديد فلا تنزاح الصفحة)
-    const FU=APV.filter(a=>/^fu_/.test(a.key));
+  { // ختم اعتماد مسؤول المتابعة اليومية في صفحتي عرفة والطاقة: بجوار اسمه في سطره نفسه (بلا سطر جديد فلا تنزاح الصفحة)
+    const FU=APV.filter(a=>/^fu_(arafa|taqa)$/.test(a.key));   // القلعة: سطر الختم فوق التواقيع (لوجود مربع «مسؤول الوجبة» العائم بجوار سطر المتابعة)
     if(FU.length){
       const roomsK=['arafa','qalaa','taqa']; let ri=-1;
       [...doc.getElementsByTagNameNS(W,'body')[0].children].filter(p=>p.localName==='p').forEach(p=>{
@@ -3200,8 +3287,18 @@ async function exportDOCX(){
         if(!a||!/مسؤول\s*المتابعة\s*اليومية/.test(joined)) return;
         const runs=kids(p,'r'), li=runs.findIndex(r=>/مسؤول\s*المتابعة/.test(r.textContent)); if(li<0) return;
         const base=runs[runs.length-1];
-        const st='\u200F'+(a.same?'✔ ':'')+stampLine(a,0)+' '+stampLine(a,1)+' '+stampLine(a,2)+'\u200F';
-        const mid=mkRunLike(base,'  '+st); colorRun(mid,a.same?'1B6E2E':'B42318'); sizeRun(mid,14);
+        const st='\u200F  '+(a.same?'✔ ':'')+stampLine(a,0)+' '+stampLine(a,1)+' '+stampLine(a,2)+'\u200F';
+        // سطر مسؤول المتابعة مبني بفراغات كثيرة قبله: نأخذ من تلك الفراغات عرضاً يساوي عرض الختم (مع هامش 25%)
+        // فيبقى السطر بعرضه نفسه فلا يلتف ولا يتغير ارتفاعه ولا تنزاح الصفحة.
+        let needPt=measurePt(st,8)*1.25;
+        for(let j=li-1;j>=0&&needPt>0;j--){
+          for(const t of all(runs[j],'t')){
+            const tx=t.textContent; if(!tx||!/^ +$/.test(tx)) continue;
+            const spw=measurePt(' ',runSz(runs[j]))||2.5, k=Math.min(tx.length,Math.ceil(needPt/spw));
+            setTxt(t,tx.slice(0,tx.length-k)); needPt-=k*spw; if(needPt<=0) break;
+          }
+        }
+        const mid=mkRunLike(base,st); colorRun(mid,a.same?'1B6E2E':'B42318'); sizeRun(mid,16);
         base.parentNode.insertBefore(mid,base.nextSibling);
       });
     }
@@ -3302,7 +3399,7 @@ async function exportDOCX(){
           const OQ=(getOfficials().qalaa)||{};
           const inRow=grew?[]:APV.filter(a=>ROW.includes(a.key)&&OQ[a.key]&&all(n,'t').some(t=>t.textContent.includes(OQ[a.key])));
           const incExists=[...bodyEl.children].some(q=>q.localName==='p' && /الموظف\s*المثبت\s*للحالة/.test(text(q)));
-          const rest=APV.filter(a=>!/^fu_/.test(a.key) && !inRow.includes(a) && !(incExists&&['wajba','unit','branch'].includes(a.key)));
+          const rest=APV.filter(a=>!/^fu_(arafa|taqa)$/.test(a.key) && !inRow.includes(a) && !(incExists&&['wajba','unit','branch'].includes(a.key)));
           // (1) فوق اسم كل مسؤول: نسخة طبق الأصل من سطر الأسماء (الأسماء بيضاء غير مرئية، والختم بدل اسم المعتمِد)،
           //     تحلّ محلّ الأسطر الفارغة بالارتفاع نفسه فلا يتحرك سطر الأسماء. 336 = ارتفاع السطر الفارغ الأصلي هنا
           if(inRow.length){
