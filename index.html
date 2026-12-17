@@ -3772,7 +3772,7 @@ async function exportDOCX(asPdf){
   };
   const DATE=/\d{1,2}\s*[\/-]\s*\d{1,2}\s*[\/-]\s*\d{4}/;
   let totalIdx=0, lagCount=0;
-  let qalaaSig=null; // صفحة القلعة: «مسؤول الوجبة» و«مسؤول المتابعة اليومية» يوضعان على سطر «لا تعمل»
+  let qalaaSig=null; const apvLineSet=new Set(); // أسطر الاعتماد النصية لصفحة القلعة (لا تُنقل إلى إطار «مسؤول المتابعة») // صفحة القلعة: «مسؤول الوجبة» و«مسؤول المتابعة اليومية» يوضعان على سطر «لا تعمل»
   all(doc,'p').forEach(p=>{
     const s=text(p).replace(/ـ/g,'');
     if(/المجموع\s*الكلي/.test(s)){
@@ -4195,12 +4195,12 @@ async function exportDOCX(asPdf){
       }else if(n.localName==='p' && (/^عبيرطلال/.test(ct) || (APV.length && n===namesP))){
         // أربعة أسطر فارغة قبل التواقيع
         dropEmptiesBefore(n);
-        const SIGN_GAP_LINES = 4, gaps=[];
-        for(let k=0;k<(grew?1:SIGN_GAP_LINES);k++){ const eg=mkEmpty(); bodyEl.insertBefore(eg,n); gaps.push(eg); }
+        const SIGN_GAP_LINES = 4, gaps=[]; const ROW0=['plan','internal','external','branchCtl','manager'], OQ0=(getOfficials().qalaa)||{}; const hasStamps=APV.some(a=>ROW0.includes(a.key)&&OQ0[a.key]&&all(n,'t').some(t=>t.textContent.includes(OQ0[a.key]))); // سطر الختم فوق الاسم يحتاج الأسطر الأربعة؛ الصفحة المتمددة بلا ختم تبقى بسطر واحد كما كانت
+        for(let k=0;k<((grew&&!hasStamps)?1:SIGN_GAP_LINES);k++){ const eg=mkEmpty(); bodyEl.insertBefore(eg,n); gaps.push(eg); }
         if(APV.length){
           const XMLNS='http://www.w3.org/XML/1998/namespace', ROW=['plan','internal','external','branchCtl','manager'];
           const OQ=(getOfficials().qalaa)||{};
-          const inRow=grew?[]:APV.filter(a=>ROW.includes(a.key)&&OQ[a.key]&&all(n,'t').some(t=>t.textContent.includes(OQ[a.key])));
+          const inRow=APV.filter(a=>ROW.includes(a.key)&&OQ[a.key]&&all(n,'t').some(t=>t.textContent.includes(OQ[a.key])));
           const incExists=[...bodyEl.children].some(q=>q.localName==='p' && /الموظف\s*المثبت\s*للحالة/.test(text(q)));
           const rest=APV.filter(a=>!/^fu_(arafa|taqa)$/.test(a.key) && !inRow.includes(a) && !(incExists&&['wajba','unit','branch'].includes(a.key)));
           // (1) فوق اسم كل مسؤول: نسخة طبق الأصل من سطر الأسماء (الأسماء بيضاء غير مرئية، والختم بدل اسم المعتمِد)،
@@ -4209,7 +4209,7 @@ async function exportDOCX(asPdf){
             const nLines=3;
             for(let k=0;k<nLines;k++){
               const tgt=gaps[gaps.length-nLines+k]; if(!tgt) continue;
-              const c=stampRow(n,inRow.map(a=>({a,N:OQ[a.key],occ:1})),k,336);
+              const c=stampRow(n,inRow.map(a=>({a,N:OQ[a.key],occ:1})),k,grew?240:336);
               bodyEl.replaceChild(c,tgt); gaps[gaps.length-nLines+k]=c;
             }
           }
@@ -4222,7 +4222,7 @@ async function exportDOCX(asPdf){
             const fn=doc.createElementNS(W,'w:rFonts'); ['ascii','hAnsi','cs'].forEach(q=>fn.setAttributeNS(W,'w:'+q,'Times New Roman'));
             [fn,mk('b'),mk('bCs'),mk('color',a.same?'1B6E2E':'B42318'),mk('sz','16'),mk('szCs','16'),mk('rtl')].forEach(x=>rp.appendChild(x));
             const t=doc.createElementNS(W,'w:t'); t.textContent=(a.same?'✔ ':'✖ ')+a.role+': '+a.name+' - اعتماد ببصمة الجهاز والرمز الشخصي '+a.date+' '+a.time+' - '+a.code;
-            t.setAttributeNS(XMLNS,'xml:space','preserve'); r.appendChild(rp); r.appendChild(t); e.appendChild(r);
+            t.setAttributeNS(XMLNS,'xml:space','preserve'); r.appendChild(rp); r.appendChild(t); e.appendChild(r); apvLineSet.add(e);
           });
         }
       }else if(n===tables[6] || (n.localName==='p' && (raqmSet.has(n)||ct==='الرقم/'))){
@@ -4471,7 +4471,7 @@ async function exportDOCX(asPdf){
     // فتُحسب إزاحة كل إطار من عرض نصه المقدَّر كي لا تختلف الحافة اليمنى باختلاف طول الاسم.
     const fuItems=[];
     all(doc,'p').filter(q=>q.parentNode.localName==='body').forEach(q=>{
-      const runs=kids(q,'r'), MCNS='http://schemas.openxmlformats.org/markup-compatibility/2006';
+      const runs=kids(q,'r'), MCNS='http://schemas.openxmlformats.org/markup-compatibility/2006'; if(apvLineSet.has(q)) return;
       // لا يُلتقط إلا سطر العنوان النصي نفسه: تُتجاهل الأشكال العائمة (مربع مسؤول الوجبة يحمل الآن اسم المتابعة داخله)،
       // والفقرات التي نُقل إليها العنوان إلى سطر «لا تعمل» (القلعة وشرطة الطاقة) تبقى في سطرها
       const li=runs.findIndex(r=>/مسؤول\s*المتابعة/.test(r.textContent) && !all(r,'drawing').length && !r.getElementsByTagNameNS(MCNS,'AlternateContent').length);
