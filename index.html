@@ -4504,6 +4504,7 @@ async function exportDOCX(asPdf){
       }
     }
   }
+  const fuStamps=[];   // ختم عرفة يُعلَّق لاحقاً على سطر «لم يتم فحصها» بعد توحيد الخط المائل
   { // تنزيل «مسؤول المتابعة اليومية» (Word وPDF معاً) (العنوان والاسم والختم) بمقدار سطرين في ملف Word
     // يُنقل نص المتابعة إلى فقرة مؤطَّرة (framePr) تُثبَّت على بعد سطرين من أعلى فقرة «تعمل» التي كان فيها،
     // فيبقى ظاهراً بكامله ولا يتأثر ارتفاع أي سطر (لا إزاحة نص ولا ارتفاع سطر ثابت يقصّان الكلام).
@@ -4524,6 +4525,9 @@ async function exportDOCX(asPdf){
       fuItems.push({q,tail,wTw});
     });
     const fuRight=3852;   // الحافة اليمنى للعنوان من الهامش الأيسر، بنفس إزاحة صفحة شرطة الطاقة (صفحة 7)
+    const WPNS='http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing';
+    // ختم عرفة أُنشئ بموضع «من حافة العمود»؛ عند نقله إلى الإطار يُحوَّل إلى موضع مطلق من الهامش
+    const isColStamp=r=>all(r,'drawing').some(d=>{ const ph=d.getElementsByTagNameNS(WPNS,'positionH')[0]; return !!ph && ph.getAttribute('relativeFrom')==='column'; });
     fuItems.forEach(({q,tail,wTw})=>{
       // الإطار يُثبَّت على الفقرة الثالثة من القائمة («لم يتم فحصها») أي سطرين تحت سطر «تعمل»، بإزاحة عمودية صفر،
       // فيقع دائماً داخل الصفحة نفسها ولا يخرج عن منطقة الطباعة عند أسفل الصفحة.
@@ -4532,12 +4536,18 @@ async function exportDOCX(asPdf){
       // الحافة اليمنى للعنوان تساوي حافة سطر عرفة (عرض الإطار تلقائي والاسم يمتد يساراً بعد العنوان)
       const fp=doc.createElementNS(W,'w:p'), pPr=doc.createElementNS(W,'w:pPr');
       const ps=kids(kids(q,'pPr')[0]||q,'pStyle')[0]; if(ps) pPr.appendChild(ps.cloneNode(true));
+      const fuXTw=Math.max(0,Math.round(fuRight-wTw+500));
       const fr=doc.createElementNS(W,'w:framePr');
-      [['wrap','around'],['vAnchor','text'],['hAnchor','margin'],['x',String(Math.max(0,Math.round(fuRight-wTw+500)))],['y',String(yTw)]].forEach(([k,v])=>fr.setAttributeNS(W,'w:'+k,v));
+      [['wrap','around'],['vAnchor','text'],['hAnchor','margin'],['x',String(fuXTw)],['y',String(yTw)]].forEach(([k,v])=>fr.setAttributeNS(W,'w:'+k,v));
       pPr.appendChild(fr); pPr.appendChild(doc.createElementNS(W,'w:bidi'));
       const sp=doc.createElementNS(W,'w:spacing'); sp.setAttributeNS(W,'w:after','0'); pPr.appendChild(sp);
       fp.appendChild(pPr);
-      tail.forEach(r=>fp.appendChild(r));
+      tail.filter(r=>!isColStamp(r)).forEach(r=>fp.appendChild(r));
+      // ختم عرفة لا يبقى داخل الإطار: يُعلَّق لاحقاً على سطر «لم يتم فحصها» نفسه (الفقرة المرساة)
+      tail.filter(isColStamp).forEach(r=>{
+        all(r,'drawing').forEach(d=>{ const ph=d.getElementsByTagNameNS(WPNS,'positionH')[0], po=ph&&ph.getElementsByTagNameNS(WPNS,'posOffset')[0]; if(!po) return; ph.setAttribute('relativeFrom','margin'); po.textContent=String(Math.round(+po.textContent+fuXTw*635)); });
+        fuStamps.push({r,anchor});
+      });
       anchor.parentNode.insertBefore(fp,anchor);
     });
   }
@@ -4714,6 +4724,7 @@ async function exportDOCX(asPdf){
       const w=widthOf(q); rebuild(names,a,w); rebuild(q,b,w);
     });
   }
+  fuStamps.forEach(({r,anchor})=>anchor.appendChild(r));   // ختم عرفة على سطر «لم يتم فحصها»
   zip.file('word/document.xml',new XMLSerializer().serializeToString(doc));
   if(asPdf==='preview'){
     await document.fonts.ready;
