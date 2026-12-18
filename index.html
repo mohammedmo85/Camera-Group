@@ -4521,13 +4521,12 @@ async function exportDOCX(asPdf){
       if(li<0) return;
       if(/لا\s*تعم/.test(text(q).replace(/ـ/g,''))) return;
       const tail=runs.slice(li);
-      const wTw=tail.reduce((a,r)=>a+measurePt(all(r,'t').map(t=>t.textContent).join(''),runSz(r)),0)*20;   // العرض المقدَّر بالـtwip
+      const wTw=tail.filter(r=>!all(r,'drawing').length).reduce((a,r)=>a+measurePt(all(r,'t').map(t=>t.textContent).join(''),runSz(r)),0)*20;   // العرض المقدَّر بالـtwip
       fuItems.push({q,tail,wTw});
     });
     const fuRight=3852;   // الحافة اليمنى للعنوان من الهامش الأيسر، بنفس إزاحة صفحة شرطة الطاقة (صفحة 7)
     const WPNS='http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing';
-    // ختم عرفة أُنشئ بموضع «من حافة العمود»؛ عند نقله إلى الإطار يُحوَّل إلى موضع مطلق من الهامش
-    const isColStamp=r=>all(r,'drawing').some(d=>{ const ph=d.getElementsByTagNameNS(WPNS,'positionH')[0]; return !!ph && ph.getAttribute('relativeFrom')==='column'; });
+    const isStampRun=r=>all(r,'drawing').length>0;   // ختم الاعتماد: مربع عائم داخل الفقرة
     fuItems.forEach(({q,tail,wTw})=>{
       // الإطار يُثبَّت على الفقرة الثالثة من القائمة («لم يتم فحصها») أي سطرين تحت سطر «تعمل»، بإزاحة عمودية صفر،
       // فيقع دائماً داخل الصفحة نفسها ولا يخرج عن منطقة الطباعة عند أسفل الصفحة.
@@ -4542,10 +4541,13 @@ async function exportDOCX(asPdf){
       pPr.appendChild(fr); pPr.appendChild(doc.createElementNS(W,'w:bidi'));
       const sp=doc.createElementNS(W,'w:spacing'); sp.setAttributeNS(W,'w:after','0'); pPr.appendChild(sp);
       fp.appendChild(pPr);
-      tail.filter(r=>!isColStamp(r)).forEach(r=>fp.appendChild(r));
-      // ختم عرفة لا يبقى داخل الإطار: يُعلَّق لاحقاً على سطر «لم يتم فحصها» نفسه (الفقرة المرساة)
-      tail.filter(isColStamp).forEach(r=>{
-        all(r,'drawing').forEach(d=>{ const ph=d.getElementsByTagNameNS(WPNS,'positionH')[0], po=ph&&ph.getElementsByTagNameNS(WPNS,'posOffset')[0]; if(!po) return; ph.setAttribute('relativeFrom','margin'); po.textContent=String(Math.round(+po.textContent+fuXTw*635)); });
+      const txtRuns=tail.filter(r=>!isStampRun(r));
+      txtRuns.forEach(r=>fp.appendChild(r));
+      // الختم لا يبقى داخل الإطار: يُعلَّق على سطر «لم يتم فحصها» (الفقرة المرساة) بموضع مطلق من الهامش، فوق وسط الاسم تماماً
+      const nmT=txtRuns.map(r=>all(r,'t').map(t=>t.textContent).join('')).join('').split(':').slice(1).join(':').trim();
+      const wN=measurePt(nmT, txtRuns.length?runSz(txtRuns[txtRuns.length-1]):10);
+      tail.filter(isStampRun).forEach(r=>{
+        all(r,'drawing').forEach(d=>{ const ph=d.getElementsByTagNameNS(WPNS,'positionH')[0], po=ph&&ph.getElementsByTagNameNS(WPNS,'posOffset')[0]; if(!po) return; ph.setAttribute('relativeFrom','margin'); po.textContent=String(Math.round(fuXTw*635+wN*6350-675000)); });
         fuStamps.push({r,anchor});
       });
       anchor.parentNode.insertBefore(fp,anchor);
