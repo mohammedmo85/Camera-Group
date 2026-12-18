@@ -4375,6 +4375,45 @@ async function exportDOCX(asPdf){
     r1.parentNode.insertBefore(nameRun,r1.nextSibling);
     r1.parentNode.insertBefore(rest,nameRun.nextSibling);
   });
+  { // توسيط كل اسم فوق مسمّاه الوظيفي (يُنفَّذ قبل ختم الاعتماد: تُبنى الأختام على الموضع النهائي للأسماء): موضع جدولة وسطي واحد لكل عمود في سطر الأسماء وسطر المسميات
+    const el=(n,a)=>{ const e=doc.createElementNS(W,'w:'+n); Object.entries(a||{}).forEach(([k,v])=>e.setAttributeNS(W,'w:'+k,v)); return e; };
+    const split=q=>{ const out=[]; let cur=[], gap=0;
+      const flush=()=>{ if(cur.length) out.push(cur); cur=[]; };
+      kids(q,'r').forEach(r=>{ const rPr=kids(r,'rPr')[0]; [...r.children].forEach(c=>{
+        if(c.localName==='tab'){ flush(); gap=0; }
+        else if(c.localName==='t') [...c.textContent].forEach(x=>{
+          if(/\s/.test(x)){ gap++; if(gap>=3) flush(); return; }
+          if(gap && gap<3 && cur.length) cur.push({c:' ',rPr});
+          gap=0; cur.push({c:x,rPr});
+        });
+      }); });
+      flush(); return out; };
+    const secs=all(doc,'sectPr'), ordered=all(doc,'p');
+    const widthOf=q=>{ const sec=secs.find(x=>q.compareDocumentPosition(x)&Node.DOCUMENT_POSITION_FOLLOWING)||secs[secs.length-1];
+      const sz=kids(sec,'pgSz')[0], m=kids(sec,'pgMar')[0], v=(e,n)=>+e.getAttributeNS(W,n)||0;
+      return v(sz,'w')-v(m,'left')-v(m,'right'); };
+    const rebuild=(q,cols,W_)=>{
+      kids(q,'r').filter(r=>!all(r,'drawing').length && !r.getElementsByTagNameNS('http://schemas.openxmlformats.org/markup-compatibility/2006','AlternateContent').length).forEach(r=>q.removeChild(r));
+      let pPr=kids(q,'pPr')[0]; if(!pPr){ pPr=el('pPr'); q.insertBefore(pPr,q.firstChild); }
+      ['tabs','jc','ind'].forEach(n=>kids(pPr,n).forEach(e=>pPr.removeChild(e)));
+      const tabs=el('tabs'), col=W_/cols.length;
+      cols.forEach((_,i)=>tabs.appendChild(el('tab',{val:'center',pos:String(Math.round(col*(i+.5)))})));
+      pPr.insertBefore(tabs,[...pPr.children].find(c=>!['pStyle','keepNext','keepLines','pageBreakBefore','framePr','widowControl','numPr','suppressLineNumbers','pBdr','shd'].includes(c.localName))||null);
+      cols.forEach(ch=>{
+        let r=el('r'); if(ch[0].rPr){ const x=ch[0].rPr.cloneNode(true); kids(x,'u').forEach(u=>x.removeChild(u)); r.appendChild(x); } r.appendChild(el('tab')); q.appendChild(r);
+        r=el('r'); if(ch[0].rPr) r.appendChild(ch[0].rPr.cloneNode(true));
+        const t=el('t'); t.setAttribute('xml:space','preserve'); t.textContent=ch.map(x=>x.c).join(''); r.appendChild(t); q.appendChild(r);
+      });
+    };
+    ordered.filter(q=>q.parentNode.localName==='body').forEach(q=>{
+      const t=text(q).replace(/ـ/g,'');
+      if(!(/الموظف\s*المثبت/.test(t) && /مسؤول\s*الشعبة/.test(t)) && !(/مدير\s*قسم\s*حماية/.test(t) && /مسؤول\s*وحدة/.test(t))) return;
+      const names=q.previousElementSibling; if(!names||names.localName!=='p') return;
+      const a=split(names), b=split(q);
+      if(!b.length || a.length!==b.length) return;
+      const w=widthOf(q); rebuild(names,a,w); rebuild(q,b,w);
+    });
+  }
   { // ختم الاعتماد فوق أسماء استمارة حوادث المراقبة (مسؤول الوجبة / الوحدة / الشعبة): بدل الأسطر الفارغة الثلاثة فوق الأسماء بالارتفاع نفسه
     const body2=doc.getElementsByTagNameNS(W,'body')[0];
     const labP=[...body2.children].find(q=>q.localName==='p' && /الموظف\s*المثبت\s*للحالة/.test(text(q)));
@@ -4687,43 +4726,28 @@ async function exportDOCX(asPdf){
       write(next,['tab',till],[['right',end]],ind,cut);
     });
   }
-  { // توسيط كل اسم فوق مسمّاه الوظيفي: موضع جدولة وسطي واحد لكل عمود في سطر الأسماء وسطر المسميات
-    const el=(n,a)=>{ const e=doc.createElementNS(W,'w:'+n); Object.entries(a||{}).forEach(([k,v])=>e.setAttributeNS(W,'w:'+k,v)); return e; };
-    const split=q=>{ const out=[]; let cur=[], gap=0;
-      const flush=()=>{ if(cur.length) out.push(cur); cur=[]; };
-      kids(q,'r').forEach(r=>{ const rPr=kids(r,'rPr')[0]; [...r.children].forEach(c=>{
-        if(c.localName==='tab'){ flush(); gap=0; }
-        else if(c.localName==='t') [...c.textContent].forEach(x=>{
-          if(/\s/.test(x)){ gap++; if(gap>=3) flush(); return; }
-          if(gap && gap<3 && cur.length) cur.push({c:' ',rPr});
-          gap=0; cur.push({c:x,rPr});
-        });
-      }); });
-      flush(); return out; };
-    const secs=all(doc,'sectPr'), ordered=all(doc,'p');
-    const widthOf=q=>{ const sec=secs.find(x=>q.compareDocumentPosition(x)&Node.DOCUMENT_POSITION_FOLLOWING)||secs[secs.length-1];
-      const sz=kids(sec,'pgSz')[0], m=kids(sec,'pgMar')[0], v=(e,n)=>+e.getAttributeNS(W,n)||0;
-      return v(sz,'w')-v(m,'left')-v(m,'right'); };
-    const rebuild=(q,cols,W_)=>{
-      kids(q,'r').filter(r=>!all(r,'drawing').length && !r.getElementsByTagNameNS('http://schemas.openxmlformats.org/markup-compatibility/2006','AlternateContent').length).forEach(r=>q.removeChild(r));
-      let pPr=kids(q,'pPr')[0]; if(!pPr){ pPr=el('pPr'); q.insertBefore(pPr,q.firstChild); }
-      ['tabs','jc','ind'].forEach(n=>kids(pPr,n).forEach(e=>pPr.removeChild(e)));
-      const tabs=el('tabs'), col=W_/cols.length;
-      cols.forEach((_,i)=>tabs.appendChild(el('tab',{val:'center',pos:String(Math.round(col*(i+.5)))})));
-      pPr.insertBefore(tabs,[...pPr.children].find(c=>!['pStyle','keepNext','keepLines','pageBreakBefore','framePr','widowControl','numPr','suppressLineNumbers','pBdr','shd'].includes(c.localName))||null);
-      cols.forEach(ch=>{
-        let r=el('r'); if(ch[0].rPr){ const x=ch[0].rPr.cloneNode(true); kids(x,'u').forEach(u=>x.removeChild(u)); r.appendChild(x); } r.appendChild(el('tab')); q.appendChild(r);
-        r=el('r'); if(ch[0].rPr) r.appendChild(ch[0].rPr.cloneNode(true));
-        const t=el('t'); t.setAttribute('xml:space','preserve'); t.textContent=ch.map(x=>x.c).join(''); r.appendChild(t); q.appendChild(r);
-      });
-    };
-    ordered.filter(q=>q.parentNode.localName==='body').forEach(q=>{
-      const t=text(q).replace(/ـ/g,'');
-      if(!(/الموظف\s*المثبت/.test(t) && /مسؤول\s*الشعبة/.test(t)) && !(/مدير\s*قسم\s*حماية/.test(t) && /مسؤول\s*وحدة/.test(t))) return;
-      const names=q.previousElementSibling; if(!names||names.localName!=='p') return;
-      const a=split(names), b=split(q);
-      if(!b.length || a.length!==b.length) return;
-      const w=widthOf(q); rebuild(names,a,w); rebuild(q,b,w);
+  { // «الرقم /» (صفحة 5): تُبنى بعد كتابة الترويسة النهائية بالـtabs والإزاحات نفسها، فتتحاذى حافة «الرقم» مع حافة «التاريخ»
+    const XNS_='http://www.w3.org/XML/1998/namespace';
+    const whiteRun=r=>{ const c=r.cloneNode(true); let rp=c.getElementsByTagNameNS(W,'rPr')[0]; if(!rp){ rp=doc.createElementNS(W,'w:rPr'); c.insertBefore(rp,c.firstChild); } [...rp.getElementsByTagNameNS(W,'color')].forEach(x=>rp.removeChild(x)); const col=doc.createElementNS(W,'w:color'); col.setAttributeNS(W,'w:val','FFFFFF'); const AFT_=['spacing','w','kern','position','sz','szCs','highlight','u','effect','bdr','shd','fitText','vertAlign','rtl','cs','em','lang']; rp.insertBefore(col,[...rp.children].find(x=>AFT_.includes(x.localName))||null); return c; };
+    all(doc,'p').filter(q=>q.parentNode.localName==='body' && raqmSet.has(q)).forEach(q=>{
+      const hd=q.nextElementSibling; if(!hd||hd.localName!=='p') return;
+      const hr=kids(hd,'r'), ti=hr.findIndex(r=>/التاري/.test(r.textContent));
+      if(ti<1) return;
+      const hPr=kids(hd,'pPr')[0], oldPr=kids(q,'pPr')[0];
+      const pPr=doc.createElementNS(W,'w:pPr');
+      const tabsH=hPr&&kids(hPr,'tabs')[0]; if(tabsH) pPr.appendChild(tabsH.cloneNode(true));
+      pPr.appendChild(doc.createElementNS(W,'w:bidi'));
+      const spc=doc.createElementNS(W,'w:spacing'); spc.setAttributeNS(W,'w:after','0'); pPr.appendChild(spc);
+      const indH=hPr&&kids(hPr,'ind')[0]; if(indH) pPr.appendChild(indH.cloneNode(true));
+      const rprQ=oldPr&&kids(oldPr,'rPr')[0]; if(rprQ) pPr.appendChild(rprQ.cloneNode(true));
+      if(oldPr) q.replaceChild(pPr,oldPr); else q.insertBefore(pPr,q.firstChild);
+      const runs=kids(q,'r'), keep=runs.slice(-2), first=keep[0]||null;
+      runs.slice(0,-2).forEach(r=>q.removeChild(r));
+      hr.slice(0,ti).forEach(r=>q.insertBefore(whiteRun(r),first));
+      const dt=hr[ti], dtxt=all(dt,'t').map(t=>t.textContent).join(''), k=dtxt.search(/التاري/);
+      const sp0=whiteRun(dt); [...sp0.childNodes].forEach(c=>{ if(c.localName!=='rPr') sp0.removeChild(c); });
+      const t0=doc.createElementNS(W,'w:t'); t0.setAttributeNS(XNS_,'xml:space','preserve'); t0.textContent=(k>0?dtxt.slice(0,k):' '); sp0.appendChild(t0);
+      q.insertBefore(sp0,first);
     });
   }
   fuStamps.forEach(({r,anchor})=>anchor.appendChild(r));   // ختم عرفة على سطر «لم يتم فحصها»
