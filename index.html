@@ -4533,7 +4533,7 @@ async function exportDOCX(asPdf){
       const fp=doc.createElementNS(W,'w:p'), pPr=doc.createElementNS(W,'w:pPr');
       const ps=kids(kids(q,'pPr')[0]||q,'pStyle')[0]; if(ps) pPr.appendChild(ps.cloneNode(true));
       const fr=doc.createElementNS(W,'w:framePr');
-      [['wrap','around'],['vAnchor','text'],['hAnchor','margin'],['x',String(Math.max(0,Math.round(fuRight-wTw)))],['y',String(yTw)]].forEach(([k,v])=>fr.setAttributeNS(W,'w:'+k,v));
+      [['wrap','around'],['vAnchor','text'],['hAnchor','margin'],['x',String(Math.max(0,Math.round(fuRight-wTw+500)))],['y',String(yTw)]].forEach(([k,v])=>fr.setAttributeNS(W,'w:'+k,v));
       pPr.appendChild(fr); pPr.appendChild(doc.createElementNS(W,'w:bidi'));
       const sp=doc.createElementNS(W,'w:spacing'); sp.setAttributeNS(W,'w:after','0'); pPr.appendChild(sp);
       fp.appendChild(pPr);
