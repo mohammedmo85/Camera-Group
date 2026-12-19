@@ -2493,10 +2493,26 @@ async function exportJPG(preview){
   const box = document.createElement('div');
   box.style.cssText = "width:1100px;background:#fff;padding:28px 30px 24px;direction:rtl;font-family:'Cairo','Noto Naskh Arabic',Arial,sans-serif;color:#111;box-sizing:border-box;";
   box.innerHTML = `
-    <div style="display:flex;justify-content:space-between;gap:16px;font-weight:800;font-size:17px;line-height:1.9;white-space:nowrap;">
-      <span>${esc(val('orgTitle'))}</span><span>${dFrom ? esc('اليوم: ' + val('dayName')) : ''}</span>
+    <div style="display:flex;align-items:flex-start;gap:14px;direction:rtl;font-weight:800;font-size:16px;line-height:1.9;">
+      <div style="flex:1 1 auto;min-width:0;">${esc(val('orgTitle'))}</div>
+      <div style="flex:none;white-space:nowrap;">${dFrom ? esc('اليوم/ ' + val('dayName')) : ''}</div>
+      ${dFrom ? `<table style="flex:none;border-collapse:collapse;direction:rtl;font-weight:800;font-size:16px;line-height:1.9;white-space:nowrap;margin:0;">
+        <tr>
+          <td style="padding:0 0 0 6px;text-align:right;">//</td>
+          <td style="padding:0 0 0 6px;text-align:right;">التاريخ /</td>
+          <td style="padding:0 0 0 10px;text-align:right;">من</td>
+          <td style="padding:0 0 0 10px;text-align:right;">${esc(tFrom.replace(/صباحاً/g,'صباحا'))}</td>
+          <td style="padding:0;text-align:right;">${esc(dFrom)}</td>
+        </tr>${dTo ? `
+        <tr>
+          <td></td>
+          <td style="padding:0 0 0 6px;text-align:right;">لغاية &nbsp;&nbsp;/</td>
+          <td></td>
+          <td style="padding:0 0 0 10px;text-align:right;">${esc(tTo.replace(/صباحاً/g,'صباحا'))}</td>
+          <td style="padding:0;text-align:right;">${esc(dTo)}</td>
+        </tr>` : ''}
+      </table>` : ''}
     </div>
-    ${dFrom ? `<div style="display:flex;justify-content:space-between;gap:16px;font-weight:700;font-size:17px;line-height:1.9;white-space:nowrap;"><span>${esc(`من ${dFrom} (${tFrom})`)}</span><span>${dTo ? esc(`لغاية ${dTo} (${tTo})`) : ''}</span></div>` : ''}
     <div style="text-align:center;font-weight:800;font-size:22px;line-height:1.8;color:#1b2a41;">${esc(val('subTitle'))}</div>
     ${roomLine ? `<div style="text-align:center;font-weight:700;font-size:18px;line-height:1.9;color:#a11d1d;">${esc(roomLine)}</div>` : ''}
     <div style="height:12px"></div>
