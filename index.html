@@ -4633,7 +4633,7 @@ async function exportDOCX(asPdf){
       if(!LINE.test(text(q).replace(/ـ/g,'').trim())) return;
       let ref=q; for(let i=0;i<4&&ref&&!/لم\s*يتم/.test(text(ref).replace(/ـ/g,''));i++) ref=ref.nextElementSibling;
       if(!ref||!/لم\s*يتم/.test(text(ref).replace(/ـ/g,''))) return;
-      const refW=widthTw(labelOf(ref),sizeOf(ref)), slashPos=Math.round(startTw(ref)+refW+2*widthTw(' ',sizeOf(ref)));
+      const refW=widthTw(labelOf(ref),sizeOf(ref)), slashPos=Math.round(startTw(ref)+refW+(2-10)*widthTw(' ',sizeOf(ref))); // الخط المائل أقرب إلى كلماته بعشرة حروف
       const runs=kids(q,'r'), ch=[];
       runs.forEach(r=>{ const rPr=kids(r,'rPr')[0]; [...r.children].forEach(c=>{
         if(c.localName==='t') [...c.textContent].forEach(x=>ch.push({c:x,rPr}));
