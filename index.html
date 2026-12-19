@@ -4751,6 +4751,17 @@ async function exportDOCX(asPdf){
     });
   }
   fuStamps.forEach(({r,anchor})=>anchor.appendChild(r));   // ختم عرفة على سطر «لم يتم فحصها»
+  // ===== سلامة ملف Word: إزالة السمة المكررة xml:space (تنتج عن setAttribute على عنصر فيه السمة أصلاً) =====
+  // السمة المكررة تجعل document.xml غير صالح وفق مواصفة XML (يرفضه LibreOffice)، وتقع في فقرات الأختام البيضاء
+  [...doc.getElementsByTagName('*')].forEach(el=>{
+    const groups={};
+    [...el.attributes].forEach(a=>{ (groups[a.name]=groups[a.name]||[]).push(a); });
+    Object.values(groups).forEach(list=>{
+      if(list.length<2) return;
+      const keep=list.find(a=>a.namespaceURI==='http://www.w3.org/XML/1998/namespace')||list[0];
+      list.forEach(a=>{ if(a!==keep) el.removeAttributeNode(a); });
+    });
+  });
   zip.file('word/document.xml',new XMLSerializer().serializeToString(doc));
   if(asPdf==='preview'){
     await document.fonts.ready;
