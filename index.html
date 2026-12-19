@@ -2,7 +2,8 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover">
+<meta name="viewport" content="width=1124, viewport-fit=cover">
+<meta name="color-scheme" content="light">
 <title>الموقف اليومي لكاميرات المراقبة</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Naskh+Arabic:wght@400;500;600;700&family=Cairo:wght@400;600;700;800&family=Aref+Ruqaa:wght@400;700&display=swap" rel="stylesheet">
@@ -135,12 +136,6 @@
   .room-btn:hover{background:var(--accent-soft);}
   .room-btn.active{background:var(--accent);color:#fff;}
 
-  @media (max-width:640px){
-    .toolbar-btns .btn{
-      padding:8px 10px;
-      font-size:11.5px;
-    }
-  }
 
   .sheet{
     width:100%;
@@ -695,6 +690,9 @@
   .apv-pins input{width:100%;box-sizing:border-box;padding:7px 8px;border:1px solid #bdbdb5;border-radius:6px;font:inherit;font-size:14px;letter-spacing:4px;margin-top:3px;}
   .approve-status{margin:10px 0 0;font-size:13px;line-height:1.8;}
   .approve-status.ok{color:#1b6e2e;} .approve-status.warn{color:#b42318;}
+  /* تثبيت التنسيق: نفس الشكل على كل جهاز ومتصفح */
+  :root{color-scheme:light;}
+  html{font-size:16px;-webkit-text-size-adjust:100%;text-size-adjust:100%;}
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 </head>
@@ -707,7 +705,7 @@
   function fixViewport(){
     var m = document.querySelector('meta[name="viewport"]');
     if(m){
-      m.setAttribute('content','width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover');
+      m.setAttribute('content','width=1124, viewport-fit=cover');
     }
     document.documentElement.style.width = '100%';
     document.documentElement.style.maxWidth = '100%';
