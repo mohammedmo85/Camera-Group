@@ -3837,10 +3837,8 @@ async function exportDOCX(asPdf){
       const t0=own(p)[0]; if(t0){ t0.textContent=(lagCount===3?' ':'  ')+t0.textContent; t0.setAttribute('xml:space','preserve'); }
     }
   });
-  { // تثبيت «الرقم /»: فقرة RTL بإزاحة ثابتة من الهامش الأيمن بالـtwips (لا تعتمد على عدد الفراغات ولا على عرض الخط).
-    // القياس من صفحة Word الفعلية: الحافة اليمنى لكلمة «الرقم» = الحافة اليمنى لكلمة «التاريخ» في سطر الترويسة،
-    // والخط المائل بعدها بنفس موضع الخط المائل بعد «التاريخ» (فراغات الفصل = 2؛ الخط المائل أُزيح حرفاً نحو اليمين؛ كلمة «الرقم» أُزيحت 11 حرفاً نحو اليسار بينما بقي الخط المائل في موضعه). معايرة من لقطة الصفحة 5: الحافة اليمنى للتاريخ x=298، الخط المائل x=239؛ كان «الرقم» عند 288 والخط المائل عند 244 (إزاحة 12484 وفراغات 7).
-    const XMLNS='http://www.w3.org/XML/1998/namespace', RAQM_IND=12690, RAQM_GAP=2;
+  { // «الرقم /»: فقرة RTL مبدئية؛ موضعها النهائي يُضبط في كتلة «الرقم /» بعد كتابة الترويسة (أدناه)
+    const XMLNS='http://www.w3.org/XML/1998/namespace', RAQM_IND=12690, RAQM_GAP=1;
     all(doc,'p').filter(q=>q.parentNode.localName==='body').forEach(q=>{
       if(text(q).replace(/[\sـ]/g,'')!=='الرقم/') return;
       const oldPPr=kids(q,'pPr')[0], oldRPr=oldPPr&&kids(oldPPr,'rPr')[0];
@@ -3863,8 +3861,7 @@ async function exportDOCX(asPdf){
         const t=doc.createElementNS(W,'w:t'); t.textContent=txt; t.setAttributeNS(XMLNS,'xml:space','preserve'); r.appendChild(t);
         return r;
       };
-      // الصفحة التي يسبق فيها «الرقم /» سطرَ الترويسة (صفحة 5): تُحاذى حافة «الرقم» اليمنى مع حافة «التاريخ» اليمنى تماماً
-      // ببناء بادئة الترويسة نفسها بنص أبيض غير مرئي (كما في سطر «لغاية»)، فلا تتأثر بعرض الخط أو طول اسم الغرفة/اليوم.
+      // بادئة الترويسة هنا مؤقتة: الفقرة تُبنى من جديد بعد كتابة الترويسة النهائية (كتلة «الرقم /» أدناه)
       const hd=q.nextElementSibling, hr=(hd&&hd.localName==='p')?kids(hd,'r'):[], ti=hr.findIndex(r=>/التاري/.test(r.textContent));
       if(hd && ti>=1 && /^قسم\s*حماية\s*المنش/.test(text(hd).trim())){
         raqmSet.add(q);
@@ -3885,6 +3882,27 @@ async function exportDOCX(asPdf){
       }
       q.appendChild(mk('الرقم'));
       q.appendChild(mk(' '.repeat(RAQM_GAP)+'/'));
+    });
+  }
+  { // «(سري) الرقم /» في ترويسة استمارة الحوادث: تُحاذى مع «التأريخ /» في الإزاحة والمسافات كما في الرسم.
+    // الخط المائل في عمود «التأريخ /» نفسه، وفراغان بين الكلمة والخط المائل. الكلمة تنزاح 156 twip يساراً:
+    // فراغان إضافيان قبلها (2×60) مع تباعد 18 twip لكل حرف فيهما (2×18)، ويُحذف فراغ واحد بين «الرقم» والخط المائل.
+    const XMLNS='http://www.w3.org/XML/1998/namespace';
+    const AFT=['w','kern','position','sz','szCs','highlight','u','effect','bdr','shd','fitText','vertAlign','rtl','cs','em','lang','eastAsianLayout','specVanish','oMath'];
+    all(doc,'p').filter(q=>q.parentNode.localName==='body' && /^\(سري\)الرقم\//.test(text(q).replace(/[\sـ]/g,''))).forEach(q=>{
+      const lab=kids(q,'r').find(r=>/الرقم[ \u00A0]{3}\//.test(r.textContent));
+      const lt=lab&&lab.getElementsByTagNameNS(W,'t')[0];
+      if(!lt) return;
+      lt.textContent=lt.textContent.replace(/(الرقم)[ \u00A0]{3}\//,'$1  /');
+      lt.setAttributeNS(XMLNS,'xml:space','preserve');
+      const rPr0=lab.getElementsByTagNameNS(W,'rPr')[0];
+      const rPr=rPr0?rPr0.cloneNode(true):doc.createElementNS(W,'w:rPr');
+      let spc=[...rPr.children].find(x=>x.localName==='spacing');
+      if(!spc){ spc=doc.createElementNS(W,'w:spacing'); rPr.insertBefore(spc,[...rPr.children].find(x=>AFT.includes(x.localName))||null); }
+      spc.setAttributeNS(W,'w:val',String((parseInt(spc.getAttributeNS(W,'val'),10)||0)+18));
+      const pad=doc.createElementNS(W,'w:r'); pad.appendChild(rPr);
+      const pt=doc.createElementNS(W,'w:t'); pt.textContent='  '; pt.setAttributeNS(XMLNS,'xml:space','preserve'); pad.appendChild(pt);
+      q.insertBefore(pad,lab);
     });
   }
   { // كتابة أسماء المسؤولين المُدخلة في «بيانات المسؤولين» داخل قالب Word (لكل غرفة على حدة)
@@ -3986,6 +4004,7 @@ async function exportDOCX(asPdf){
     });
   }
   const APV=await apvExportInfo(); // ختم الاعتماد (يُكتب داخل الأسطر الفارغة فوق التواقيع)
+  const apvBoxed=new Set();   // الاعتمادات التي رُسم لها مربع عائم، فلا يُكتب الباقي احتياطياً مرتين
   // ===== أدوات ختم الاعتماد فوق الأسماء =====
   const XNS='http://www.w3.org/XML/1998/namespace';
   const AFTER_COLOR=['spacing','w','kern','position','sz','szCs','highlight','u','effect','bdr','shd','fitText','vertAlign','rtl','cs','em','lang'];
@@ -4022,6 +4041,10 @@ async function exportDOCX(asPdf){
     for(const r of kids(c,'r')) for(const t of all(r,'t')){ const tx=t.textContent; let from=0;
       for(;;){ const i=tx.indexOf(N,from); if(i<0) break; if(++cnt===occ) return {r,t,i}; from=i+N.length; } }
     return null; };
+  // خط الختم داخل السطر: Times New Roman كختم الصندوق (عرفة والقلعة والطاقة) لا خط الاسم
+  const stampFont=r=>{ const rp=kids(r,'rPr')[0]; if(!rp) return; kids(rp,'rFonts').forEach(f=>rp.removeChild(f));
+    const rf=doc.createElementNS(W,'w:rFonts'); ['ascii','hAnsi','cs'].forEach(n=>rf.setAttributeNS(W,'w:'+n,'Times New Roman'));
+    const first=rp.firstChild; rp.insertBefore(rf, (first&&first.localName==='rStyle')?first.nextSibling:first); };
   // سطر ختم رقم k: نسخة من فقرة الأسماء n بارتفاع ثابت، أسماؤها بيضاء، وفي موضع كل اسم معتمِد سطر الختم متمركزاً فوق وسطه
   const stampRow=(n,slots,k,lineH,shiftPt)=>{
     const c=n.cloneNode(true);
@@ -4033,7 +4056,7 @@ async function exportDOCX(asPdf){
       const f=findOcc(c,N,occ); if(!f) return;
       const {r,t,i}=f, full=t.textContent;
       let pre=full.slice(0,i), post=full.slice(i+N.length), st=stampLine(a,k);
-      const nsz=runSz(r), fpt=(k===0?7:8), wN=measurePt(N,nsz), wS=measurePt(st,fpt), sp8=measurePt(' ',fpt)||2, spN=measurePt(' ',nsz)||2.5, delta=wN-wS;
+      const nsz=runSz(r), fpt=7, wN=measurePt(N,nsz), wS=measurePt(st,fpt), sp8=measurePt(' ',fpt)||2, spN=measurePt(' ',nsz)||2.5, delta=wN-wS;
       if(delta>=0){ const e='\u00A0'.repeat(Math.max(0,Math.floor(delta/2/sp8))); st=e+st+e; } // فراغات غير قابلة للكسر كي لا تُهمل الفراغات الأخيرة في آخر السطر
       else{ // الختم أعرض من الاسم: يمتد بالتساوي نحو الجانبين على حساب الفراغات المجاورة فيبقى باقي السطر في موضعه
         const each=Math.ceil((-delta)/2/spN), ts=all(c,'t'), ix=ts.indexOf(t);
@@ -4054,7 +4077,7 @@ async function exportDOCX(asPdf){
       }
       setTxt(t,pre);
       st='\u200F'+st+'\u200F'; // علامة اتجاه يمين-ليسار على الطرفين: تمنع اختلاط أرقام ختمين متجاورين في ترتيب العرض ثنائي الاتجاه
-      const mid=mkRunLike(r,st); colorRun(mid,a.same?'1B6E2E':'B42318'); sizeRun(mid,fpt*2);
+      const mid=mkRunLike(r,st); stampFont(mid); colorRun(mid,a.same?'1B6E2E':'B42318'); sizeRun(mid,fpt*2);
       r.parentNode.insertBefore(mid,r.nextSibling);
       if(post){ const pr=mkRunLike(r,post); colorRun(pr,'FFFFFF'); mid.parentNode.insertBefore(pr,mid.nextSibling); }
     });
@@ -4063,7 +4086,7 @@ async function exportDOCX(asPdf){
   const fuBox=(a,relH,offH)=>{ relH=relH||'margin'; offH=offH||0;
     const col=a.same?'1B6E2E':'B42318', esc=v=>String(v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
     const line=v=>'<w:p><w:pPr><w:bidi/><w:spacing w:before="0" w:after="0" w:line="180" w:lineRule="exact"/><w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/><w:b/><w:bCs/><w:color w:val="'+col+'"/><w:sz w:val="14"/><w:szCs w:val="14"/><w:rtl/></w:rPr><w:t xml:space="preserve">'+esc(v)+'</w:t></w:r></w:p>';
-    const CX=1350000, CY=350000; // 3.75 سم × 0.97 سم
+    const CX=1350000, CY=457200; // 3.75 سم × 1.27 سم: ثلاثة أسطر بارتفاع 12pt (تُعرض كاملة في PDF أيضاً)
     const x='<w:r xmlns:w="'+W+'" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><w:drawing>'+
       '<wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="251700000" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/>'+
       '<wp:positionH relativeFrom="'+relH+'"><wp:posOffset>'+Math.round(offH)+'</wp:posOffset></wp:positionH><wp:positionV relativeFrom="paragraph"><wp:posOffset>'+(-CY)+'</wp:posOffset></wp:positionV>'+
@@ -4071,6 +4094,22 @@ async function exportDOCX(asPdf){
       '<a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:wsp><wps:cNvSpPr txBox="1"/>'+
       '<wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="'+CX+'" cy="'+CY+'"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></wps:spPr>'+
       '<wps:txbx><w:txbxContent>'+line((a.same?'✔ ':'')+stampLine(a,0))+line(stampLine(a,1))+line(stampLine(a,2))+'</w:txbxContent></wps:txbx>'+
+      '<wps:bodyPr wrap="square" lIns="0" tIns="0" rIns="0" bIns="0" anchor="b"><a:noAutofit/></wps:bodyPr></wps:wsp></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>';
+    return doc.importNode(new DOMParser().parseFromString(x,'application/xml').documentElement,true);
+  };
+  // مربع ختم عائم بالشكل نفسه للمربعات الأخرى (ثلاثة أسطر أو أربعة): معرّفه فريد داخل الملف
+  let apvBoxN=0;
+  const apvBox=(col,lines,o)=>{
+    const id=9910+apvBoxN++, esc=v=>String(v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    const line=v=>'<w:p><w:pPr><w:bidi/><w:spacing w:before="0" w:after="0" w:line="180" w:lineRule="exact"/><w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/><w:b/><w:bCs/><w:color w:val="'+col+'"/><w:sz w:val="14"/><w:szCs w:val="14"/><w:rtl/></w:rPr><w:t xml:space="preserve">'+esc(v)+'</w:t></w:r></w:p>';
+    const CX=o.cx, CY=o.cy;
+    const x='<w:r xmlns:w="'+W+'" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><w:drawing>'+
+      '<wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="'+(251700100+id-9910)+'" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/>'+
+      '<wp:positionH relativeFrom="margin"><wp:posOffset>'+Math.round(o.offH)+'</wp:posOffset></wp:positionH><wp:positionV relativeFrom="paragraph"><wp:posOffset>'+Math.round(o.posV)+'</wp:posOffset></wp:positionV>'+
+      '<wp:extent cx="'+CX+'" cy="'+CY+'"/><wp:wrapNone/><wp:docPr id="'+id+'" name="apvStamp_'+id+'"/>'+
+      '<a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:wsp><wps:cNvSpPr txBox="1"/>'+
+      '<wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="'+CX+'" cy="'+CY+'"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></wps:spPr>'+
+      '<wps:txbx><w:txbxContent>'+lines.map(line).join('')+'</w:txbxContent></wps:txbx>'+
       '<wps:bodyPr wrap="square" lIns="0" tIns="0" rIns="0" bIns="0" anchor="b"><a:noAutofit/></wps:bodyPr></wps:wsp></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>';
     return doc.importNode(new DOMParser().parseFromString(x,'application/xml').documentElement,true);
   };
@@ -4198,35 +4237,15 @@ async function exportDOCX(asPdf){
         const SIGN_GAP_LINES = 4, gaps=[]; const ROW0=['plan','internal','external','branchCtl','manager'], OQ0=(getOfficials().qalaa)||{}; const hasStamps=APV.some(a=>ROW0.includes(a.key)&&OQ0[a.key]&&all(n,'t').some(t=>t.textContent.includes(OQ0[a.key]))); // سطر الختم فوق الاسم يحتاج الأسطر الأربعة؛ الصفحة المتمددة بلا ختم تبقى بسطر واحد كما كانت
         for(let k=0;k<((grew&&!hasStamps)?1:SIGN_GAP_LINES);k++){ const eg=mkEmpty(); bodyEl.insertBefore(eg,n); gaps.push(eg); }
         if(APV.length){
-          const XMLNS='http://www.w3.org/XML/1998/namespace', ROW=['plan','internal','external','branchCtl','manager'];
-          const OQ=(getOfficials().qalaa)||{};
+          // أسطر الختم صارت مربعات عائمة فوق الأسماء (تُضاف بعد توسيط الأسماء): تبقى الأسطر الفارغة بمجموع الارتفاع نفسه، فلا يتحرك سطر الأسماء
+          const ROW=['plan','internal','external','branchCtl','manager'], OQ=(getOfficials().qalaa)||{};
           const inRow=APV.filter(a=>ROW.includes(a.key)&&OQ[a.key]&&all(n,'t').some(t=>t.textContent.includes(OQ[a.key])));
-          const incExists=[...bodyEl.children].some(q=>q.localName==='p' && /الموظف\s*المثبت\s*للحالة/.test(text(q)));
-          const rest=APV.filter(a=>!/^fu_(arafa|taqa)$/.test(a.key) && !inRow.includes(a) && !(incExists&&['wajba','unit','branch'].includes(a.key)) && !(a.key==='fu_qalaa' && qalaaSig && qalaaSig.followup));
-          // (1) فوق اسم كل مسؤول: نسخة طبق الأصل من سطر الأسماء (الأسماء بيضاء غير مرئية، والختم بدل اسم المعتمِد)،
-          //     تحلّ محلّ الأسطر الفارغة بالارتفاع نفسه فلا يتحرك سطر الأسماء. 336 = ارتفاع السطر الفارغ الأصلي هنا
-          if(inRow.length){
-            const nLines=3;
-            for(let k=0;k<nLines;k++){
-              const tgt=gaps[gaps.length-nLines+k]; if(!tgt) continue;
-              const c=stampRow(n,inRow.map(a=>({a,N:OQ[a.key],occ:1})),k,grew?200:220);
-              bodyEl.replaceChild(c,tgt); gaps[gaps.length-nLines+k]=c;
-            }
-            // الفراغ المتبقي يُجمع في السطر الفارغ الأول فيلتصق الختم بالاسم دون تغيير الارتفاع الكلي
-            if(!grew&&gaps.length>nLines){ const g0=gaps[0], pp=kids(g0,'pPr')[0]; let sp0=pp&&kids(pp,'spacing')[0];
-              if(pp){ if(!sp0){ sp0=doc.createElementNS(W,'w:spacing'); pp.appendChild(sp0); }
-                sp0.setAttributeNS(W,'w:before','0'); sp0.setAttributeNS(W,'w:after','0'); sp0.setAttributeNS(W,'w:line',String(336*gaps.length-220*nLines)); sp0.setAttributeNS(W,'w:lineRule','exact'); } }
-          }
-          // (2) مسؤول لا يظهر اسمه في سطر التواقيع (مسؤول الوجبة/الوحدة/الشعبة...): سطر نصي في أول سطر فارغ
-          rest.forEach((a,idx)=>{
-            const e=gaps[idx]; if(!e||e.parentNode!==bodyEl||all(e,'t').length) return;
-            const pPr=kids(e,'pPr')[0]; pPr.insertBefore(doc.createElementNS(W,'w:bidi'),pPr.firstChild);
-            const r=doc.createElementNS(W,'w:r'), rp=doc.createElementNS(W,'w:rPr');
-            const mk=(nm,v)=>{ const x=doc.createElementNS(W,'w:'+nm); if(v!=null) x.setAttributeNS(W,'w:val',v); return x; };
-            const fn=doc.createElementNS(W,'w:rFonts'); ['ascii','hAnsi','cs'].forEach(q=>fn.setAttributeNS(W,'w:'+q,'Times New Roman'));
-            [fn,mk('b'),mk('bCs'),mk('color',a.same?'1B6E2E':'B42318'),mk('sz','16'),mk('szCs','16'),mk('rtl')].forEach(x=>rp.appendChild(x));
-            const t=doc.createElementNS(W,'w:t'); t.textContent=(a.same?'✔ ':'✖ ')+a.role+': '+a.name+' - اعتماد ببصمة الجهاز والرمز الشخصي '+a.date+' '+a.time+' - '+a.code;
-            t.setAttributeNS(XMLNS,'xml:space','preserve'); r.appendChild(rp); r.appendChild(t); e.appendChild(r); apvLineSet.add(e);
+          if(inRow.length) gaps.forEach((g,k)=>{
+            const pp=kids(g,'pPr')[0]; if(!pp) return;
+            let sp=kids(pp,'spacing')[0]; if(!sp){ sp=doc.createElementNS(W,'w:spacing'); pp.appendChild(sp); }
+            sp.setAttributeNS(W,'w:before','0'); sp.setAttributeNS(W,'w:after','0');
+            if(!grew){ sp.setAttributeNS(W,'w:line','336'); sp.setAttributeNS(W,'w:lineRule','exact'); }   // 4 × 336 = الارتفاع الأصلي للأسطر الأربعة
+            else if(k>0){ sp.setAttributeNS(W,'w:line','200'); sp.setAttributeNS(W,'w:lineRule','exact'); }
           });
         }
       }else if(n===tables[6] || (n.localName==='p' && (raqmSet.has(n)||ct==='الرقم/'))){
@@ -4399,9 +4418,11 @@ async function exportDOCX(asPdf){
       const tabs=el('tabs'), col=W_/cols.length;
       cols.forEach((_,i)=>tabs.appendChild(el('tab',{val:'center',pos:String(Math.round(col*(i+.5)))})));
       pPr.insertBefore(tabs,[...pPr.children].find(c=>!['pStyle','keepNext','keepLines','pageBreakBefore','framePr','widowControl','numPr','suppressLineNumbers','pBdr','shd'].includes(c.localName))||null);
+      const fbR=(cols.find(c=>c.length)||[{}])[0].rPr;   // خانة فارغة (اسم فارغ) تأخذ خط العمود الآخر
       cols.forEach(ch=>{
-        let r=el('r'); if(ch[0].rPr){ const x=ch[0].rPr.cloneNode(true); kids(x,'u').forEach(u=>x.removeChild(u)); r.appendChild(x); } r.appendChild(el('tab')); q.appendChild(r);
-        r=el('r'); if(ch[0].rPr) r.appendChild(ch[0].rPr.cloneNode(true));
+        const rp=(ch[0]||{}).rPr||fbR;
+        let r=el('r'); if(rp){ const x=rp.cloneNode(true); kids(x,'u').forEach(u=>x.removeChild(u)); r.appendChild(x); } r.appendChild(el('tab')); q.appendChild(r);
+        r=el('r'); if(rp) r.appendChild(rp.cloneNode(true));
         const t=el('t'); t.setAttribute('xml:space','preserve'); t.textContent=ch.map(x=>x.c).join(''); r.appendChild(t); q.appendChild(r);
       });
     };
@@ -4410,20 +4431,42 @@ async function exportDOCX(asPdf){
       if(!(/الموظف\s*المثبت/.test(t) && /مسؤول\s*الشعبة/.test(t)) && !(/مدير\s*قسم\s*حماية/.test(t) && /مسؤول\s*وحدة/.test(t))) return;
       const names=q.previousElementSibling; if(!names||names.localName!=='p') return;
       const a=split(names), b=split(q);
-      if(!b.length || a.length!==b.length) return;
-      const w=widthOf(q); rebuild(names,a,w); rebuild(q,b,w);
+      // اسم فارغ في الخانة يترك عموده فارغاً: يُعاد إدراج هذا العمود في مكانه كي يبقى صف الأسماء مُتمركزاً مع سطر المسميات
+      let a2=a; const keysR=/مدير\s*قسم\s*حماية/.test(t)?['plan','internal','external','branchCtl','manager']:[null,'wajba','unit','branch'], OQb=(getOfficials().qalaa)||{};
+      const blanks=keysR.filter(k=>k&&!OQb[k]).length;
+      if(b.length && a.length<b.length && a.length+blanks===b.length){ let j=0; a2=keysR.map(k=>(k&&!OQb[k])?[]:a[j++]); }
+      if(!b.length || a2.length!==b.length) return;
+      const w=widthOf(q); rebuild(names,a2,w); rebuild(q,b,w);
     });
-  }
-  { // ختم الاعتماد فوق أسماء استمارة حوادث المراقبة (مسؤول الوجبة / الوحدة / الشعبة): بدل الأسطر الفارغة الثلاثة فوق الأسماء بالارتفاع نفسه
-    const body2=doc.getElementsByTagNameNS(W,'body')[0];
-    const labP=[...body2.children].find(q=>q.localName==='p' && /الموظف\s*المثبت\s*للحالة/.test(text(q)));
-    const namesP2=labP&&labP.previousElementSibling, OQ2=(getOfficials().qalaa)||{};
-    const sl=APV.filter(a=>['wajba','unit','branch'].includes(a.key)&&OQ2[a.key]).map(a=>({a,N:OQ2[a.key],occ:a.key==='wajba'?2:1}));
-    if(namesP2&&namesP2.localName==='p'&&sl.length){
-      const above=[]; let q=namesP2.previousElementSibling;
-      for(let k=0;k<3&&q;k++){ above.unshift(q); q=q.previousElementSibling; }
-      const blank=p=>p&&p.localName==='p'&&!text(p).trim()&&!['drawing','pict','br','sectPr','fldChar','object'].some(x=>all(p,x).length);
-      if(above.length===3&&above.every(blank)) above.forEach((tgt,k)=>body2.replaceChild(stampRow(namesP2,sl,k,null,28),tgt));
+    { // ختم الاعتماد داخل مربع عائم فوق كل اسم، مُتمركِز على تبويب الاسم نفسه (لا يأخذ سطراً ولا يحرّك الصفحة)
+      const bodyC=doc.getElementsByTagNameNS(W,'body')[0], OQr=(getOfficials().qalaa)||{}, BW=1905000, BH=457200;   // 5 سم × 1.27 سم: ثلاثة أسطر
+      const rowNamesOf=test=>{ const r=[...bodyC.children].find(q=>q.localName==='p' && test(text(q).replace(/ـ/g,'')));
+        return r&&r.previousElementSibling&&r.previousElementSibling.localName==='p'?r.previousElementSibling:null; };
+      const placeInRow=(names,keys)=>{
+        if(!names) return;
+        const Wtw=widthOf(names), cols=kids(names,'r').filter(r=>all(r,'t').length);
+        const pPr=kids(names,'pPr')[0], tb=pPr&&kids(pPr,'tabs')[0];
+        const stops=tb?kids(tb,'tab').map(t=>+t.getAttributeNS(W,'pos')):[];
+        const cText=r=>all(r,'t').map(t=>t.textContent).join('');
+        APV.filter(a=>keys.includes(a.key)&&OQr[a.key]).forEach(a=>{
+          const N=OQr[a.key], hits=cols.map((r,i)=>cText(r).includes(N)?i:-1).filter(i=>i>=0);
+          if(!hits.length) return;
+          const i=hits[hits.length-1];   // الاسم المكرَّر (مسؤول الوجبة = اسم المثبِّت نفسه) يُؤخذ عموده الأخير
+          const pos=stops.length===cols.length?stops[i]:Math.round(Wtw*(i+0.5)/cols.length);
+          names.appendChild(apvBox(a.same?'1B6E2E':'B42318',[(a.same?'✔ ':'')+stampLine(a,0),stampLine(a,1),stampLine(a,2)],{offH:Math.max(0,(Wtw-pos)*635-BW/2),posV:-BH,cx:BW,cy:BH}));
+          apvBoxed.add(a.key);
+        });
+      };
+      placeInRow(rowNamesOf(t=>/مدير\s*قسم\s*حماية/.test(t)&&/مسؤول\s*وحدة/.test(t)),['plan','internal','external','branchCtl','manager']);
+      // صف الحوادث: الأسطر الفارغة الثلاثة فوق أسمائه تُستبدل بنسخ من سطر الاسم (بيضاء) بالارتفاع الطبيعي نفسه كما كانت أسطر الختم، فلا تتغير صفحات التقرير
+      const incN=rowNamesOf(t=>/الموظف\s*المثبت/.test(t)&&/مسؤول\s*الشعبة/.test(t));
+      if(incN && APV.some(a=>['wajba','unit','branch'].includes(a.key))){
+        const blankP=p=>p&&p.localName==='p'&&!text(p).trim()&&!['drawing','pict','br','sectPr','fldChar','object'].some(x=>all(p,x).length);
+        const above=[]; let q=incN.previousElementSibling;
+        for(let k=0;k<3&&q;k++){ above.unshift(q); q=q.previousElementSibling; }
+        if(above.length===3 && above.every(blankP)) above.forEach((tgt,k)=>bodyC.replaceChild(stampRow(incN,[],k,null,0),tgt));
+      }
+      placeInRow(incN,['wajba','unit','branch']);
     }
   }
   const left=pool.filter(d=>d.inc||d.notes||+d.down);
@@ -4506,7 +4549,7 @@ async function exportDOCX(asPdf){
       // ختم الاعتماد فوق الأسماء في سطر «لا تعمل»: مربعات عائمة فوق الاسم لا تأخذ سطراً فلا تنزاح الصفحة؛ مسؤول الوجبة يُوسَّط على تبويب مركزي فوق اسمه، ومسؤول المتابعة اليومية يبدأ مربعه من الهامش لأن اسمه في أقصى اليسار
       { const pgW=+(all(doc,'pgSz')[0]?.getAttributeNS(W,'w')||16838), mL=+(all(doc,'pgMar')[0]?.getAttributeNS(W,'left')||1440), mR=+(all(doc,'pgMar')[0]?.getAttributeNS(W,'right')||1440), CWtw=pgW-mL-mR;
         const txtOf=r=>all(r,'t').map(t=>t.textContent).join('');
-        const BOX_CX=150*12700, BOX_CY=350000;
+        const BOX_CX=150*12700, BOX_CY=457200;
         // مربع الختم: ثلاثة أسطر (الحالة ثم التاريخ ثم الوقت والرمز)؛ الأرقام إنجليزية في Run مستقل
         const stampBox=(a,posHEmu,docId,docName)=>{
           const col=a.same?'1B6E2E':'B42318', esc=v=>String(v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
@@ -4532,15 +4575,44 @@ async function exportDOCX(asPdf){
           const after=kids(tabs,'tab').find(t=>+t.getAttributeNS(W,'pos')>centerTw);
           tabs.insertBefore(el('tab',{val:'center',pos:String(centerTw)}), after||null);
           nameR.parentNode.insertBefore(tabRun(), nameR);
-          nameR.parentNode.insertBefore(stampBox(WJ, Math.max(0,Math.round((CWtw-centerTw)*635-BOX_CX/2)), 9902, 'wajbaStampQalaa'), nameR.nextSibling);
+          nameR.parentNode.insertBefore(stampBox(WJ, Math.max(0,Math.round((CWtw-centerTw)*635-BOX_CX/2)), 9902, 'wajbaStampQalaa'), nameR.nextSibling); apvBoxed.add('wajba');
         }
         // مسؤول المتابعة اليومية: المربع يبدأ من الهامش فوق الاسم (يغطيه في أي خط)
         const FU=APV.find(a=>a.key==='fu_qalaa');
         if(FU && qalaaSig.followup){
           const lab='مسؤول المتابعة اليومية :  ', wl=measurePt(lab,runSz(base)), wn=measurePt(qalaaSig.followup,runSz(base)), centerTw=SIG_TABS[1]+(wl+wn/2)*20*1.2+40;
-          fuRunEl.parentNode.insertBefore(stampBox(FU, Math.max(0,Math.round((CWtw-centerTw)*635-BOX_CX/2)), 9903, 'fuStampQalaa'), fuRunEl.nextSibling);
+          fuRunEl.parentNode.insertBefore(stampBox(FU, Math.max(0,Math.round((CWtw-centerTw)*635-BOX_CX/2)), 9903, 'fuStampQalaa'), fuRunEl.nextSibling); apvBoxed.add('fu_qalaa');
         }
       }
+    }
+  }
+  { // ما لم يُربط بأي اسم في صفوف التواقيع (اسم فارغ) يُكتب في مربع عائم فوق عموده الفارغ نفسه، بالطريقة نفسها
+    const restA=APV.filter(a=>!/^fu_(arafa|taqa)$/.test(a.key) && !apvBoxed.has(a.key));
+    if(restA.length){
+      const bodyR=doc.getElementsByTagNameNS(W,'body')[0], txtR=q=>text(q).replace(/ـ/g,'');
+      const rowOfR=test=>{ const r=[...bodyR.children].find(q=>q.localName==='p' && test(txtR(q)));
+        return r&&r.previousElementSibling&&r.previousElementSibling.localName==='p'?r.previousElementSibling:null; };
+      const rowsR=[
+        {names:rowOfR(t=>/مدير\s*قسم\s*حماية/.test(t)&&/مسؤول\s*وحدة/.test(t)), keys:['plan','internal','external','branchCtl','manager']},
+        {names:rowOfR(t=>/الموظف\s*المثبت/.test(t)&&/مسؤول\s*الشعبة/.test(t)), keys:[null,'wajba','unit','branch']}];
+      const pgSzE=all(doc,'pgSz')[0], pgMarE=all(doc,'pgMar')[0];
+      const Wr=(+pgSzE.getAttributeNS(W,'w'))-(+pgMarE.getAttributeNS(W,'left'))-(+pgMarE.getAttributeNS(W,'right'));
+      const BW=1905000, BH=457200, GAP=76200;   // مربع بثلاثة أسطر كبقية المربعات
+      let spare=0;   // ما لا عمود له يُصفّ فوق صف أسماء القلعة من اليمين
+      restA.forEach(a=>{
+        const col=a.same?'1B6E2E':'B42318', lines=[(a.same?'✔ ':'')+stampLine(a,0),stampLine(a,1),stampLine(a,2)];
+        const row=rowsR.find(r=>r.names && r.keys.includes(a.key));
+        const pPrR=row&&kids(row.names,'pPr')[0], tbR=pPrR&&kids(pPrR,'tabs')[0];
+        const stopsR=tbR?kids(tbR,'tab').map(t=>+t.getAttributeNS(W,'pos')):[];
+        if(row && stopsR.length===row.keys.length){   // فوق العمود نفسه، ومنه الاسم الفارغ
+          const ci=row.keys.indexOf(a.key);
+          row.names.appendChild(apvBox(col,lines,{offH:Math.max(0,(Wr-stopsR[ci])*635-BW/2),posV:-BH,cx:BW,cy:BH}));
+        }else if(rowsR[0].names){   // لا عمود له في الصفوف: يُصفّ فوق صف أسماء القلعة من اليمين
+          rowsR[0].names.appendChild(apvBox(col,lines,{offH:Math.max(0,Wr*635-(spare+1)*BW-spare*GAP),posV:-BH,cx:BW,cy:BH}));
+          spare++;
+        }
+        apvBoxed.add(a.key);
+      });
     }
   }
   const fuStamps=[];   // ختم عرفة يُعلَّق لاحقاً على سطر «لم يتم فحصها» بعد توحيد الخط المائل
@@ -4726,14 +4798,25 @@ async function exportDOCX(asPdf){
       write(next,['tab',till],[['right',end]],ind,cut);
     });
   }
-  { // «الرقم /» (صفحة 5): تُبنى بعد كتابة الترويسة النهائية بالـtabs والإزاحات نفسها، فتتحاذى حافة «الرقم» مع حافة «التاريخ»
+  { // «الرقم /» (صفحة 5): تُبنى بعد كتابة الترويسة النهائية بالتبويبات والإزاحات نفسها.
+    // الشرطة المائلة في «الرقم /» تقع في عمود الشرطة المائلة في «التأريخ /»، والفراغ بينها وبين الكلمة هو فراغ «التأريخ /» نفسه.
+    // لذلك تُكتب بادئة الترويسة بنص أبيض (فتتطابق المواضع)، ثم حشوة بيضاء بعرض (التاريخ − الرقم) تُزيح «الرقم» ليبدأ من الحافة نفسها،
+    // ثم «الرقم» بخط الكلمة، و«/» مع فراغها بخط الترويسة نفسه.
     const XNS_='http://www.w3.org/XML/1998/namespace';
+    const ORD_=['rStyle','rFonts','b','bCs','i','iCs','caps','smallCaps','strike','dstrike','outline','shadow','emboss','imprint','noProof','snapToGrid','vanish','webHidden','color','spacing','w','kern','position','sz','szCs','highlight','u','effect','bdr','shd','fitText','vertAlign','rtl','cs','em','lang','eastAsianLayout','specVanish','oMath'];
+    const setRpr=(rp,name,val)=>{ kids(rp,name).forEach(c=>rp.removeChild(c)); const e=doc.createElementNS(W,'w:'+name); e.setAttributeNS(W,'w:val',val); const at=[...rp.children].find(c=>ORD_.indexOf(c.localName)>ORD_.indexOf(name)); rp.insertBefore(e,at||null); };
+    const mkR=(rp,txt)=>{ const r=doc.createElementNS(W,'w:r'); if(rp) r.appendChild(rp); const t=doc.createElementNS(W,'w:t'); t.setAttributeNS(XNS_,'xml:space','preserve'); t.textContent=txt; r.appendChild(t); return r; };
     const whiteRun=r=>{ const c=r.cloneNode(true); let rp=c.getElementsByTagNameNS(W,'rPr')[0]; if(!rp){ rp=doc.createElementNS(W,'w:rPr'); c.insertBefore(rp,c.firstChild); } [...rp.getElementsByTagNameNS(W,'color')].forEach(x=>rp.removeChild(x)); const col=doc.createElementNS(W,'w:color'); col.setAttributeNS(W,'w:val','FFFFFF'); const AFT_=['spacing','w','kern','position','sz','szCs','highlight','u','effect','bdr','shd','fitText','vertAlign','rtl','cs','em','lang']; rp.insertBefore(col,[...rp.children].find(x=>AFT_.includes(x.localName))||null); return c; };
+    const cvR=document.createElement('canvas').getContext('2d');
+    // عرض النص بالتوين؛ الحروف العربية في هذا القالب بخط Arial (الخط المركّب الافتراضي للقالب)، والأرقام والشرطة المائلة بخط Times New Roman
+    const twOf=(txt,rp)=>{ const z=rp&&(kids(rp,'szCs')[0]||kids(rp,'sz')[0]); const hs=(z&&+z.getAttributeNS(W,'val'))||24; const bold=!!rp&&(kids(rp,'bCs').length>0||kids(rp,'b').length>0); cvR.font=(bold?'bold ':'')+(hs/2*4/3)+'px Arial, "Times New Roman", serif'; return cvR.measureText(txt).width*15; };
     all(doc,'p').filter(q=>q.parentNode.localName==='body' && raqmSet.has(q)).forEach(q=>{
       const hd=q.nextElementSibling; if(!hd||hd.localName!=='p') return;
       const hr=kids(hd,'r'), ti=hr.findIndex(r=>/التاري/.test(r.textContent));
       if(ti<1) return;
-      const hPr=kids(hd,'pPr')[0], oldPr=kids(q,'pPr')[0];
+      const hPr=kids(hd,'pPr')[0], oldPr=kids(q,'pPr')[0], oldRuns=kids(q,'r');
+      const wordOld=oldRuns.find(r=>/الرقم/.test(r.textContent));
+      const rprW=wordOld?kids(wordOld,'rPr')[0]:null;
       const pPr=doc.createElementNS(W,'w:pPr');
       const tabsH=hPr&&kids(hPr,'tabs')[0]; if(tabsH) pPr.appendChild(tabsH.cloneNode(true));
       pPr.appendChild(doc.createElementNS(W,'w:bidi'));
@@ -4741,13 +4824,23 @@ async function exportDOCX(asPdf){
       const indH=hPr&&kids(hPr,'ind')[0]; if(indH) pPr.appendChild(indH.cloneNode(true));
       const rprQ=oldPr&&kids(oldPr,'rPr')[0]; if(rprQ) pPr.appendChild(rprQ.cloneNode(true));
       if(oldPr) q.replaceChild(pPr,oldPr); else q.insertBefore(pPr,q.firstChild);
-      const runs=kids(q,'r'), keep=runs.slice(-2), first=keep[0]||null;
-      runs.slice(0,-2).forEach(r=>q.removeChild(r));
-      hr.slice(0,ti).forEach(r=>q.insertBefore(whiteRun(r),first));
+      oldRuns.forEach(r=>q.removeChild(r));
+      // بادئة الترويسة حتى «التاريخ» بنص أبيض غير مرئي
+      hr.slice(0,ti).forEach(r=>q.appendChild(whiteRun(r)));
       const dt=hr[ti], dtxt=all(dt,'t').map(t=>t.textContent).join(''), k=dtxt.search(/التاري/);
-      const sp0=whiteRun(dt); [...sp0.childNodes].forEach(c=>{ if(c.localName!=='rPr') sp0.removeChild(c); });
-      const t0=doc.createElementNS(W,'w:t'); t0.setAttributeNS(XNS_,'xml:space','preserve'); t0.textContent=(k>0?dtxt.slice(0,k):' '); sp0.appendChild(t0);
-      q.insertBefore(sp0,first);
+      if(k>0){ const sp0=whiteRun(dt); [...sp0.childNodes].forEach(c=>{ if(c.localName!=='rPr') sp0.removeChild(c); }); const t0=doc.createElementNS(W,'w:t'); t0.setAttributeNS(XNS_,'xml:space','preserve'); t0.textContent=dtxt.slice(0,k); sp0.appendChild(t0); q.appendChild(sp0); }
+      // الحشوة: الفرق بين عرض «التاريخ» وعرض «الرقم»، تُكتب فراغات بيضاء بعدد يقارب عرض الفراغ الواحد مع تباعد حرفي للباقي
+      const hdTxt=all(hd,'t').map(t=>t.textContent).join('');
+      const wT=twOf((hdTxt.match(/الت[اأ]ريخ/)||['التاريخ'])[0], kids(dt,'rPr')[0]);
+      const wR=twOf('الرقم', rprW);
+      const F=Math.max(0,wT-wR), spW=twOf(' ', rprW), kF=spW>0?Math.round(F/spW):0, rem=F-kF*spW;
+      if(kF>0){ const tmp=doc.createElementNS(W,'w:r'); if(rprW) tmp.appendChild(rprW.cloneNode(true)); const fp=kids(whiteRun(tmp),'rPr')[0]; if(Math.abs(rem)>=1) setRpr(fp,'spacing',String(Math.round(rem/kF))); q.appendChild(mkR(fp,' '.repeat(kF))); }
+      q.appendChild(mkR(rprW?rprW.cloneNode(true):null,'الرقم'));
+      const slashRun=hr.slice(ti+1).find(r=>r.textContent.includes('/'))||dt, rprS=kids(slashRun,'rPr')[0];
+      q.appendChild(mkR(rprS?rprS.cloneNode(true):null,' /'));
+      // ذيل «التاريخ /» (التاريخ الذي بعد الشرطة) بنص أبيض بالعرض نفسه، ليتطابق الترتيب وطول السطر في كل الحالات
+      const iW=hdTxt.search(/الت[اأ]ريخ/), iS=iW>=0?hdTxt.indexOf('/',iW):-1;
+      if(iS>0 && iS+1<hdTxt.length){ const tmp2=doc.createElementNS(W,'w:r'); if(rprS) tmp2.appendChild(rprS.cloneNode(true)); q.appendChild(mkR(kids(whiteRun(tmp2),'rPr')[0], hdTxt.slice(iS+1))); }
     });
   }
   fuStamps.forEach(({r,anchor})=>anchor.appendChild(r));   // ختم عرفة على سطر «لم يتم فحصها»
