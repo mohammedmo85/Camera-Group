@@ -4585,7 +4585,15 @@ async function exportDOCX(asPdf){
         const ni=WJN?runsQ.findIndex(r=>txtOf(r).includes(WJN)):-1;
         if(WJ && ni>0){
           const nameR=runsQ[ni], labelR=runsQ[ni-1];
-          const centerTw=Math.round(SIG_TABS[0]+(measurePt(txtOf(labelR),runSz(labelR))+measurePt(txtOf(nameR),runSz(nameR))/2)*20*1.2+40);
+          let centerTw=Math.round(SIG_TABS[0]+(measurePt(txtOf(labelR),runSz(labelR))+measurePt(txtOf(nameR),runSz(nameR))/2)*20*1.2+40);
+          if(txtOf(nameR).trim()===WJN && !all(nameR,'tab').length){
+            // توسيط الختم على الاسم نفسه دون الاعتماد على قياس الخط: الاسم يُوضع على تبويب مركزي ثابت والمربع يتمركز على موضع التبويب نفسه
+            const nt=all(nameR,'t')[0]; nt.textContent=WJN; nt.setAttribute('xml:space','preserve');
+            centerTw=Math.round(SIG_TABS[0]+(measurePt(txtOf(labelR).trim(),runSz(labelR))+measurePt(WJN,runSz(nameR))/2)*20*1.1+80);
+            const tab12=kids(tabs,'tab').find(t=>+t.getAttributeNS(W,'pos')===SIG_TABS[1]);
+            tabs.insertBefore(el('tab',{val:'center',pos:String(centerTw)}), tab12||null);
+            nameR.parentNode.insertBefore(tabRun(), nameR);
+          }
           nameR.parentNode.insertBefore(stampBox(WJ, Math.max(0,Math.round((CWtw-centerTw)*635-BOX_CX/2)), 9902, 'wajbaStampQalaa'), nameR.nextSibling); apvBoxed.add('wajba');
         }
         // مسؤول المتابعة اليومية: المربع يبدأ من الهامش فوق الاسم (يغطيه في أي خط)
