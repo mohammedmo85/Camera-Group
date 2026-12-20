@@ -728,6 +728,14 @@
   /* تثبيت التنسيق: نفس الشكل على كل جهاز ومتصفح */
   :root{color-scheme:light;}
   html{font-size:16px;-webkit-text-size-adjust:100%;text-size-adjust:100%;}
+
+/* فرض الاتجاه من اليمين لليسار على كل الأجهزة (بعض الهواتف/المتصفحات/لوحات المفاتيح تحدد اتجاه الحقول من لغة لوحة المفاتيح) */
+html,body{direction:rtl;}
+input,textarea,select,button{direction:rtl;unicode-bidi:isolate;}
+input[type=tel],input[type=password],input[type=checkbox],input[type=file]{unicode-bidi:normal;}
+
+/* اتجاه الجداول من اليمين لليسار (ترتيب الأعمدة وتدفق النص) على كل الأجهزة */
+table,thead,tbody,tfoot,tr,th,td,caption{direction:rtl;}
 </style>
 <script>
 /*!
@@ -4895,6 +4903,24 @@ function fixDigits(el){
 }
 document.addEventListener('input', e => fixDigits(e.target), true);
 document.querySelectorAll('input, textarea').forEach(fixDigits);
+</script>
+<script>
+/* تثبيت dir="rtl" على الحقول (بما فيها المولَّدة لاحقاً) حتى لا تتحول الكتابة إلى اليسار على هواتف أخرى */
+(function(){
+  var SKIP=['tel','time','number','password','checkbox','file','date','radio'];
+  function fix(root){
+    (root.querySelectorAll?root.querySelectorAll('input:not([dir]),textarea:not([dir])'):[]).forEach(function(e){
+      if(e.classList.contains('f-phone')||e.id==='dateFrom'||e.id==='dateTo'||SKIP.indexOf(e.type)>-1) return;
+      e.setAttribute('dir','rtl');
+    });
+  }
+  function start(){
+    document.documentElement.setAttribute('dir','rtl');
+    fix(document);
+    try{ new MutationObserver(function(ms){ ms.forEach(function(m){ m.addedNodes.forEach(function(n){ if(n.nodeType===1){ if((n.tagName==='INPUT'||n.tagName==='TEXTAREA')) fix({querySelectorAll:function(){return [n];}}); else fix(n); } }); }); }).observe(document.body,{childList:true,subtree:true}); }catch(e){}
+  }
+  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',start); else start();
+})();
 </script>
 </body>
 </html>
