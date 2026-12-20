@@ -807,7 +807,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
 <div class="exp-overlay" id="expOverlay" onclick="if(event.target===this) closeExportMenu()">
   <div class="exp-modal" role="dialog" aria-label="التصدير">
     <div class="exp-title">التصدير <button type="button" class="exp-x" onclick="closeExportMenu()">✕</button></div>
-    <button type="button" class="exp-item" onclick="closeExportMenu();openPreview()"><span class="exp-ic">👁</span><span><b>معاينة قبل التصدير</b><small>PDF و Word و JPG</small></span></button>
+    <button type="button" class="exp-item" onclick="runExport('exportInverterJPG')"><span class="exp-ic">🔋</span><span><b>موقف العاكسات</b><small>JPG: مواقع الكاميرات + العاكسة أو UPS + حالتها + ممثل الدائرة + الملاحظات</small></span></button>
     <button type="button" class="exp-item" onclick="runExport('exportDOCX')"><span class="exp-ic">📝</span><span><b>تصدير Word</b><small>ملف DOCX قابل للتعديل</small></span></button>
     <button type="button" class="exp-item" onclick="runExport('exportJPG')"><span class="exp-ic">🖼</span><span><b>تصدير JPG</b><small>اسم الموقع + ممثل الدائرة + الحوادث + الملاحظات</small></span></button>
     <button type="button" class="exp-item" onclick="runExport('exportDataJSON')"><span class="exp-ic">⬇️</span><span><b>تصدير بيانات</b><small>ملف JSON يمكن رفعه لاحقاً</small></span></button>
@@ -2021,7 +2021,7 @@ function applyRoomFilter(room){
 
 
 // استعادة الترتيب الأصلي مؤقتاً أثناء الحفظ والتصدير وإضافة الصفوف ثم إعادة ترتيب «تحميل كيوان»
-['exportDataJSON','shareDataJSON','exportPDF','exportJPG','exportDOCX','addRow','insertRowAtPosition'].forEach(n=>{
+['exportDataJSON','shareDataJSON','exportPDF','exportJPG','exportInverterJPG','exportDOCX','addRow','insertRowAtPosition'].forEach(n=>{
   const f = window[n]; if(typeof f !== 'function') return;
   window[n] = function(...a){
     const had = !!_origOrder; if(had) restoreRowOrder();
@@ -2563,6 +2563,127 @@ async function exportJPG(preview){
   }catch(err){
     console.error(err);
     alert('حدث خطأ أثناء تصدير JPG.');
+  }finally{
+    area.innerHTML = '';
+  }
+}
+
+// ====== موقف العاكسات (JPG): مواقع الكاميرات + العاكسة الكهربائية أو UPS + حالتها + ممثل الدائرة + الملاحظات ======
+// تُدرج الصفوف المعروضة حالياً التي فُعِّل فيها مربع «العاكسة» أو «حالتها»، أو كُتبت فيها ملاحظة.
+// («الحوادث» غير معروضة في هذا التقرير، فالصف الذي فيه حادث فقط لا يُدرج)
+function isInverterRowExportable(tr){
+  if(tr.style.display === 'none') return false;
+  const nt = (tr.querySelector('.f-notes')?.value || '').trim();
+  return nt.length > 0 || !!tr.querySelector('.f-reflector')?.checked || !!tr.querySelector('.f-reflector-status')?.checked;
+}
+async function exportInverterJPG(){
+  const rows = [...tbody.children].filter(isInverterRowExportable);
+  if(rows.length === 0){
+    alert('لا توجد أي مواقع مُحدَّثة (مربع العاكسة أو حالتها، أو ملاحظة) ضمن الغرفة المعروضة حاليًا، لذا لا يوجد ما يمكن تصديره كصورة موقف العاكسات.');
+    return;
+  }
+  if(!(await apvPreExport('JPG'))) return;
+  const stampHtml = apvStampHtml(await apvExportInfo());
+  const val   = id => (document.getElementById(id)?.value || '').trim();
+  const toLat = t => String(t||'').replace(/[\u0660-\u0669\u06F0-\u06F9]/g, c => c.charCodeAt(0) & 15);
+  const esc   = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+
+  const data = rows.map(tr => ({
+    site:      (tr.querySelector('.f-site')?.value || '').trim(),
+    reflector: !!tr.querySelector('.f-reflector')?.checked,
+    status:    !!tr.querySelector('.f-reflector-status')?.checked,
+    staff:     (tr.querySelector('.f-staff')?.value || '').trim(),
+    notes:     (tr.querySelector('.f-notes')?.value || '').trim()
+  }));
+
+  // عنوان الغرفة المعروضة (من الزر النشط) + البطاقة الفرعية إن وجدت
+  const roomTxt = (document.querySelector('.room-btn.active')?.textContent || '').trim();
+  const subTxt  = (currentSub && document.querySelector('.sub-btn.active')?.textContent || '').trim();
+  const roomLine = [roomTxt, subTxt && subTxt !== 'كل القلعة' ? subTxt : ''].filter(Boolean).join(' — ');
+
+  // سطر اليوم والتاريخ
+  const dFrom = toLat(val('dateFrom')), dTo = toLat(val('dateTo'));
+  const tFrom = toLat(val('timeFrom')), tTo = toLat(val('timeTo'));
+  const th = 'border:1.5px solid #1b2a41;background:#1b2a41;color:#fff;padding:10px 12px;font-weight:800;font-size:17px;text-align:center;';
+  const td = 'border:1.5px solid #1b2a41;padding:10px 14px;font-size:16px;line-height:1.9;vertical-align:top;white-space:pre-wrap;word-break:break-word;text-align:right;';
+  // ✓ أخضر / ✗ أحمر، بنفس ألوان خانتي العاكسة في تصدير Word
+  const mark = on => `<td style="${td}text-align:center;font-weight:800;font-size:20px;width:170px;${on ? 'background:#e7f7ec;color:#1a7a3c;' : 'background:#fdeaea;color:#a11d1d;'}">${on ? '✓' : '✗'}</td>`;
+
+  const bodyRows = data.map((d, i) => `
+    <tr>
+      <td style="${td}text-align:center;font-weight:700;width:48px;">${i+1}</td>
+      <td style="${td}font-weight:800;width:240px;">${esc(d.site)}</td>
+      ${mark(d.reflector)}
+      ${mark(d.status)}
+      <td style="${td}width:160px;${d.staff ? '' : 'color:#999;text-align:center;'}">${d.staff ? esc(d.staff) : '—'}</td>
+      <td style="${td}${d.notes ? '' : 'color:#999;text-align:center;'}">${d.notes ? esc(d.notes) : '—'}</td>
+    </tr>`).join('');
+
+  const box = document.createElement('div');
+  box.style.cssText = "width:1100px;background:#fff;padding:28px 30px 24px;direction:rtl;font-family:'Cairo','Noto Naskh Arabic',Arial,sans-serif;color:#111;box-sizing:border-box;";
+  box.innerHTML = `
+    <div style="display:flex;align-items:flex-start;gap:14px;direction:rtl;font-weight:800;font-size:16px;line-height:1.9;">
+      <div style="flex:1 1 auto;min-width:0;">${esc(val('orgTitle'))}</div>
+      <div style="flex:none;white-space:nowrap;">${dFrom ? esc('اليوم/ ' + val('dayName')) : ''}</div>
+      ${dFrom ? `<table style="flex:none;border-collapse:collapse;direction:rtl;font-weight:800;font-size:16px;line-height:1.9;white-space:nowrap;margin:0;">
+        <tr>
+          <td style="padding:0 0 0 6px;text-align:right;">//</td>
+          <td style="padding:0 0 0 6px;text-align:right;">التاريخ /</td>
+          <td style="padding:0 0 0 10px;text-align:right;">من</td>
+          <td style="padding:0 0 0 10px;text-align:right;">${esc(tFrom.replace(/صباحاً/g,'صباحا'))}</td>
+          <td style="padding:0;text-align:right;">${esc(dFrom)}</td>
+        </tr>${dTo ? `
+        <tr>
+          <td></td>
+          <td style="padding:0 0 0 6px;text-align:right;">لغاية &nbsp;&nbsp;/</td>
+          <td></td>
+          <td style="padding:0 0 0 10px;text-align:right;">${esc(tTo.replace(/صباحاً/g,'صباحا'))}</td>
+          <td style="padding:0;text-align:right;">${esc(dTo)}</td>
+        </tr>` : ''}
+      </table>` : ''}
+    </div>
+    <div style="text-align:center;font-weight:800;font-size:24px;line-height:1.8;color:#1b2a41;">موقف العاكسات</div>
+    ${val('subTitle') ? `<div style="text-align:center;font-weight:700;font-size:17px;line-height:1.8;color:#1b2a41;">${esc(val('subTitle'))}</div>` : ''}
+    ${roomLine ? `<div style="text-align:center;font-weight:700;font-size:18px;line-height:1.9;color:#a11d1d;">${esc(roomLine)}</div>` : ''}
+    <div style="height:12px"></div>
+    <table style="width:100%;border-collapse:collapse;table-layout:auto;">
+      <thead><tr>
+        <th style="${th}width:48px;">ت</th>
+        <th style="${th}width:240px;">مواقع الكاميرات</th>
+        <th style="${th}width:170px;">العاكسة الكهربائية أو UPS</th>
+        <th style="${th}width:170px;">حالة العاكسة أو UPS</th>
+        <th style="${th}width:160px;">ممثل الدائرة</th>
+        <th style="${th}">الملاحظات</th>
+      </tr></thead>
+      <tbody>${bodyRows}</tbody>
+    </table>${stampHtml}`;
+
+  const area = document.getElementById('pdfArea');
+  area.innerHTML = '';
+  area.appendChild(box);
+
+  try{
+    if(document.fonts && document.fonts.ready){ try{ await document.fonts.ready; }catch(_){} }
+    await new Promise(r => setTimeout(r, 80));
+
+    // تحديد دقة آمنة كي لا تتجاوز الصورة الحد الأقصى المسموح للـ canvas في المتصفح
+    const h = box.scrollHeight;
+    const scale = Math.max(1, Math.min(2, 16000 / h));
+    const canvas = await html2canvas(box, {scale, backgroundColor:'#ffffff', useCORS:true});
+
+    const blob = await new Promise(res => canvas.toBlob(res, 'image/jpeg', 0.92));
+    if(!blob){ alert('تعذّر إنشاء صورة JPG.'); return; }
+
+    const dateVal = (val('dateFrom') || new Date().toLocaleDateString('en-GB')).replace(/\//g,'-');
+    const fileName = `موقف_العاكسات_${toLat(dateVal)}.jpg`;
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = fileName;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+  }catch(err){
+    console.error(err);
+    alert('حدث خطأ أثناء تصدير موقف العاكسات.');
   }finally{
     area.innerHTML = '';
   }
