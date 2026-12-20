@@ -4357,7 +4357,7 @@ async function exportDOCX(asPdf){
       e.appendChild(r); tblF.parentNode.insertBefore(e,refF);
     });
   }
-  if(staffNames.length) all(doc,'p').forEach(p=>{
+  if(staffNames.length || !incList.length) all(doc,'p').forEach(p=>{ // بلا حوادث: يُمسح اسم «الموظف المثبت للحالة» ويبقى مكانه فارغاً (دون إزاحة بقية الأسماء)
     const NM=/محمد\s*محي\s*الدين\s*عمر(?:\s*الجباري)?(?=\s+محمد\s*محي\s*الدين\s*عمر)/;
     const full=text(p), m=NM.exec(full); if(!m) return;
     const runs=Array.from(p.childNodes).filter(n=>n.localName==='r');
@@ -4368,7 +4368,7 @@ async function exportDOCX(asPdf){
     // أكثر → يُضيَّق السطر ويُصغَّر الخط، وفوق الحد الأدنى للخط تُدمج الزائدة في آخر اسم.
     const NB_ABOVE=4, LH=276, NAME_MIN=10;
     const maxAbove=Math.floor(NB_ABOVE*LH/(NAME_MIN*11.5));
-    let names=staffNames.slice();
+    let names=staffNames.length?staffNames.slice():[''];
     if(names.length>maxAbove+1) names=names.slice(0,maxAbove).concat([names.slice(maxAbove).join('، ')]);
     const slotName=names[names.length-1], above=names.slice(0,-1);
     const lineTw=above.length>NB_ABOVE?Math.floor(NB_ABOVE*LH/above.length):LH;
