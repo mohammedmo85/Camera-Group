@@ -118,8 +118,9 @@
     font-weight:700;
     cursor:pointer;
   }
-  /* أزرار الشريط: رموز فقط */
-  .btn.btn-ico{min-width:42px;padding-left:12px;padding-right:12px;font-size:18px;line-height:1.2;text-align:center;}
+  /* أزرار الشريط: رمز مع اسم ظاهر */
+  .btn.btn-ico{min-width:48px;padding:6px 10px;font-size:18px;line-height:1.2;text-align:center;display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;}
+  .btn.btn-ico .ico-lbl{font-size:11px;font-weight:700;line-height:1.2;white-space:nowrap;}
   /* قائمة التصدير الموحّدة */
   .exp-overlay{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;z-index:9999;padding:16px;}
   .exp-overlay.show{display:flex;}
@@ -782,16 +783,16 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     <button type="button" class="sub-btn" data-sub="karimiya" onclick="setQalaaSub('karimiya')">كريمية</button>
   </div>
   <div class="toolbar-btns">
-    <button class="btn btn-ghost btn-ico" onclick="openHelp()" title="كيفية عمل التطبيق" aria-label="كيفية عمل التطبيق">ⓘ</button>
-    <button class="btn btn-ghost btn-ico" onclick="addRow()" title="إضافة موقع" aria-label="إضافة موقع">＋</button>
-    <button class="btn btn-ghost btn-ico" onclick="resetToDefault()" title="ضبط الافتراضي" aria-label="ضبط الافتراضي">↺</button>
-    <button class="btn btn-ghost btn-ico" onclick="openPasteImport()" title="لصق بيانات: لصق رسالة بيانات وصلت عبر واتساب لتعبئة الحقول" aria-label="لصق بيانات">📋</button>
-    <button class="btn btn-ghost btn-ico" onclick="triggerUpload()" title="رفع الملف: ملف بيانات (JSON) تم تصديره سابقاً لتعبئة كل الحقول تلقائياً" aria-label="رفع الملف">📤</button>
+    <button class="btn btn-ghost btn-ico" onclick="openHelp()" title="كيفية عمل التطبيق" aria-label="كيفية عمل التطبيق"><span class="ico-sym">ⓘ</span><span class="ico-lbl">شرح</span></button>
+    <button class="btn btn-ghost btn-ico" onclick="addRow()" title="إضافة موقع" aria-label="إضافة موقع"><span class="ico-sym">＋</span><span class="ico-lbl">إضافة</span></button>
+    <button class="btn btn-ghost btn-ico" onclick="resetToDefault()" title="ضبط الافتراضي" aria-label="ضبط الافتراضي"><span class="ico-sym">↺</span><span class="ico-lbl">افتراضي</span></button>
+    <button class="btn btn-ghost btn-ico" onclick="openPasteImport()" title="لصق بيانات: لصق رسالة بيانات وصلت عبر واتساب لتعبئة الحقول" aria-label="لصق بيانات"><span class="ico-sym">📋</span><span class="ico-lbl">لصق</span></button>
+    <button class="btn btn-ghost btn-ico" onclick="triggerUpload()" title="رفع الملف: ملف بيانات (JSON) تم تصديره سابقاً لتعبئة كل الحقول تلقائياً" aria-label="رفع الملف"><span class="ico-sym">📤</span><span class="ico-lbl">رفع</span></button>
     <input type="file" id="uploadFileInput" accept=".json,application/json" style="display:none" onchange="handleFileUpload(event)">
-    <button class="btn btn-ghost btn-ico" onclick="goFullscreen()" title="ملء الشاشة" aria-label="ملء الشاشة">⛶</button>
-    <button class="btn btn-ghost btn-ico" onclick="shareDataJSON()" title="مشاركة: ملف البيانات مباشرة (واتساب وغيره) من قائمة المشاركة في الجهاز" aria-label="مشاركة">📲</button>
-    <button class="btn btn-ghost btn-ico" onclick="sendDocxToWord()" title="إرسال إلى Word: يُجهّز ملف Word ثم يفتح قائمة المشاركة لتختار Word منها" aria-label="إرسال إلى Word">📝</button>
-    <button class="btn btn-primary btn-ico" onclick="openExportMenu()" title="تصدير" aria-label="تصدير">▾</button>
+    <button class="btn btn-ghost btn-ico" onclick="goFullscreen()" title="ملء الشاشة" aria-label="ملء الشاشة"><span class="ico-sym">⛶</span><span class="ico-lbl">ملء الشاشة</span></button>
+    <button class="btn btn-ghost btn-ico" onclick="shareDataJSON()" title="مشاركة: ملف البيانات مباشرة (واتساب وغيره) من قائمة المشاركة في الجهاز" aria-label="مشاركة"><span class="ico-sym">📲</span><span class="ico-lbl">مشاركة</span></button>
+    <button class="btn btn-ghost btn-ico" onclick="sendDocxToWord()" title="إرسال إلى Word: يُجهّز ملف Word ثم يفتح قائمة المشاركة لتختار Word منها" aria-label="إرسال إلى Word"><span class="ico-sym">📝</span><span class="ico-lbl">Word</span></button>
+    <button class="btn btn-primary btn-ico" onclick="openExportMenu()" title="تصدير" aria-label="تصدير"><span class="ico-sym">▾</span><span class="ico-lbl">تصدير</span></button>
   </div>
 </div>
 
@@ -1437,7 +1438,7 @@ const _normSite = v => String(v||'').replace(/\s+/g,' ').trim();
 const QALAA_SUB_MATCH = {
   kiwan:    nm => KIWAN_SITES.map(_normSite).includes(_normSite(nm)),   // يشمل مواقع من خارج غرفة القلعة (سيطرة ك/1)
   invest2:  nm => /الاستثمارية\s*\/?\s*2/.test(nm),
-  karimiya: nm => /الكريمية|الجمعية\s*التعاونية|سيطرة\s*بابا\s*السكنية/.test(nm)
+  karimiya: nm => /الكريمية|الجمعية\s*التعاونية|سيطرة\s*بابا\s*السكنية|ميكانيك\s*تبريد\s*وتكييف\s*بابا/.test(nm)
 };
 function rowMatchesSub(tr){
   if(!currentSub) return true;
