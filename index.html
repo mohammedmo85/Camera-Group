@@ -4272,13 +4272,16 @@ async function exportDOCX(asPdf){
   if(overflowSites.length) alert('تنبيه: النص في المواقع التالية طويل جداً؛ صُغّر خطه وتمدد صفه لإظهاره كاملاً دون قصّ. يُفضّل اختصاره للحفاظ على ٧ صفحات:\n'+overflowSites.join('\n'));
   const inc=kids(tables[5],'tr')[1], ic=kids(inc,'tc'), d1=parseDMY(from);
   if(d1){ setCell(ic[0],ARABIC_DAYS[d1.getDay()]); setCell(ic[1],from); }
+  // سطر أسماء «الموظف المثبت للحالة»: الفقرة التي فيها الاسم الثابت للقالب وتليها مباشرة فقرة العناوين (لا يعتمد على اسم مسؤول الوجبة بعد استبداله)
+  const NM_REC=/محمد\s*محي\s*الدين\s*عمر(?:\s*الجباري)?/;
+  const recSlotP=()=>[...doc.getElementsByTagNameNS(W,'body')[0].children].find(n=>n.localName==='p'&&NM_REC.test(text(n))&&n.nextElementSibling&&/الموظف\s*المثبت/.test(text(n.nextElementSibling).replace(/ـ/g,'')));
   if(incList.length){ // نقل ما كُتب في عمود «الحوادث» إلى خانة «الحوادث» في استمارة حوادث المراقبة (وإلا يبقى نص القالب)
     // تثبيت الصفحة: ارتفاع جدول الحوادث لا يزيد عن حصّته. كل حادث في صف مستقل، وارتفاع الصفوف يُقسَّم بينها
     // (يُستعان بالأسطر الفارغة فوق أسماء التواقيع كمساحة احتياطية)، وإن كثرت الحوادث جداً تُدمج الزائدة في الصف الأخير.
     const NM_SIG=/محمد\s*محي\s*الدين\s*عمر(?:\s*الجباري)?(?=\s+محمد\s*محي\s*الدين\s*عمر)/;
     const bodyN=doc.getElementsByTagNameNS(W,'body')[0];
     const emptyP=n=>n&&n.localName==='p'&&!text(n).trim()&&!['drawing','pict','br','sectPr','fldChar','object'].some(x=>all(n,x).length);
-    const sigP=[...bodyN.children].find(n=>n.localName==='p'&&NM_SIG.test(text(n)));
+    const sigP=recSlotP();
     const spare=[]; // الفقرات الفارغة المتصلة قبل سطر التواقيع (نترك واحدة منها على الأقل)
     for(let e=sigP&&sigP.previousElementSibling; emptyP(e); e=e.previousElementSibling){
       const szE=all(e,'sz')[0], sv=szE?(parseInt(szE.getAttributeNS(W,'val'),10)||24):24;
@@ -4321,7 +4324,7 @@ async function exportDOCX(asPdf){
   { // إنزال كتلة «الموظف المثبت للحالة» (الأسماء فوقه + سطر التواقيع) 7 أسطر في استمارة الحوادث
     const SHIFT_LINES=Math.max(0,7-repNames.length), LH_S=276;
     const bodyS=doc.getElementsByTagNameNS(W,'body')[0];
-    const sigS=[...bodyS.children].find(n=>n.localName==='p'&&/محمد\s*محي\s*الدين\s*عمر(?:\s*الجباري)?(?=\s+محمد\s*محي\s*الدين\s*عمر)/.test(text(n)));
+    const sigS=recSlotP();
     if(sigS) for(let i=0;i<SHIFT_LINES;i++){
       const e=doc.createElementNS(W,'w:p'), pPr=doc.createElementNS(W,'w:pPr');
       const sg=doc.createElementNS(W,'w:spacing');
@@ -4357,8 +4360,8 @@ async function exportDOCX(asPdf){
       e.appendChild(r); tblF.parentNode.insertBefore(e,refF);
     });
   }
-  if(staffNames.length || !incList.length) all(doc,'p').forEach(p=>{ // بلا حوادث: يُمسح اسم «الموظف المثبت للحالة» ويبقى مكانه فارغاً (دون إزاحة بقية الأسماء)
-    const NM=/محمد\s*محي\s*الدين\s*عمر(?:\s*الجباري)?(?=\s+محمد\s*محي\s*الدين\s*عمر)/;
+  if(staffNames.length || !incList.length) [recSlotP()].filter(Boolean).forEach(p=>{ // بلا حوادث: يُمسح اسم «الموظف المثبت للحالة» ويبقى مكانه فارغاً (دون إزاحة بقية الأسماء)
+    const NM=NM_REC;
     const full=text(p), m=NM.exec(full); if(!m) return;
     const runs=Array.from(p.childNodes).filter(n=>n.localName==='r');
     const r1=runs[1], t1=r1&&r1.getElementsByTagNameNS('*','t')[0];
@@ -4368,9 +4371,10 @@ async function exportDOCX(asPdf){
     // أكثر → يُضيَّق السطر ويُصغَّر الخط، وفوق الحد الأدنى للخط تُدمج الزائدة في آخر اسم.
     const NB_ABOVE=4, LH=276, NAME_MIN=10;
     const maxAbove=Math.floor(NB_ABOVE*LH/(NAME_MIN*11.5));
-    let names=staffNames.length?staffNames.slice():[''];
-    if(names.length>maxAbove+1) names=names.slice(0,maxAbove).concat([names.slice(maxAbove).join('، ')]);
-    const slotName=names[names.length-1], above=names.slice(0,-1);
+    // خانة «الموظف المثبت للحالة» = أول شخص ذكر حادثاً؛ بقية الأسماء فوقه. بلا حوادث: تبقى الخانة فارغة
+    const slotName=staffNames.length?staffNames[0]:'';
+    let above=staffNames.slice(1);
+    if(above.length>maxAbove) above=above.slice(0,maxAbove-1).concat([above.slice(maxAbove-1).join('، ')]);
     const lineTw=above.length>NB_ABOVE?Math.floor(NB_ABOVE*LH/above.length):LH;
     const nameSz=above.length>NB_ABOVE?Math.max(NAME_MIN,Math.min(24,Math.floor(lineTw/11.5))):0;
     const mkLine=nm=>{
