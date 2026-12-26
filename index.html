@@ -3308,7 +3308,7 @@ function pdfTable(cx, tbl, target){
   wrap.style.cssText = 'position:relative;';
   const t = document.createElement('table');
   t.dir = info.rtl ? 'rtl' : 'ltr';
-  t.style.cssText = `border-collapse:collapse;border-spacing:0;table-layout:fixed;width:${info.grid.reduce((a, b) => a + b, 0)}px;`;
+  t.style.cssText = `border-collapse:collapse;border-spacing:0;table-layout:fixed;width:${info.grid.reduce((a, b) => a + b, 0)}px;direction:${t.dir};`;
   const cg = document.createElement('colgroup');
   for(const w of info.grid){ const col = document.createElement('col'); col.style.width = w + 'px'; cg.appendChild(col); }
   t.appendChild(cg);
