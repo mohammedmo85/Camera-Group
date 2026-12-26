@@ -4019,7 +4019,7 @@ function stretchTables(doc){
   [...body.children].forEach(e=>{
     if(e.localName!=='p' || !kid(kid(e,'pPr'),'framePr') || !e.textContent.includes('مسؤول المتابعة')) return;
     let prev=e.previousElementSibling;
-    while(prev && prev.localName==='p' && !prev.textContent.includes('لا تعمل')) prev=prev.previousElementSibling;
+    while(prev && prev.localName==='p' && !prev.textContent.replace(/\u0640/g,'').includes('لا تعمل')) prev=prev.previousElementSibling;
     if(!prev || prev.localName!=='p') return;
     const ppr=kid(prev,'pPr');
     let tabs=kid(ppr,'tabs');
