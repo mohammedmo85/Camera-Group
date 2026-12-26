@@ -3945,6 +3945,7 @@ function mirrorRtlTables(doc){
     for(let e=tbl.previousElementSibling; e && e.localName!=='tbl'; e=e.previousElementSibling){
       const ppr=child(e,'pPr'), ind=child(ppr,'ind');
       if(child(ppr,'bidi') && ind && e.textContent.trim()) heads.push(ind);
+      if(child(ppr,'pageBreakBefore') || child(ppr,'sectPr') || [...e.getElementsByTagNameNS(W,'br')].some(b=>b.getAttributeNS(W,'type')==='page')) break;
     }
     heads.forEach(ind=>{ ['start','right'].forEach(n=>{ if(ind.hasAttributeNS(W,n)) ind.setAttributeNS(W,'w:'+n,'0'); }); });
     const jc=doc.createElementNS(W,'w:jc'); jc.setAttributeNS(W,'w:val',heads.length?'right':'center');
@@ -4002,6 +4003,54 @@ function fixLineHeights(doc, defSz){
       pr.insertBefore(sp,[...pr.children].find(c=>after.includes(c.localName))||null); }
     sp.setAttributeNS(W,'w:line',String(sz*12)); sp.setAttributeNS(W,'w:lineRule','exact');
     ['before','after'].forEach(a=>{ if(!sp.getAttributeNS(W,a)) sp.setAttributeNS(W,'w:'+a,'0'); });
+  });
+}
+function stretchTables(doc){
+  const W='http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+  const kids=(el,n)=>el?[...el.children].filter(c=>c.namespaceURI===W && c.localName===n):[];
+  const kid=(el,n)=>kids(el,n)[0]||null;
+  const get=(el,n)=>el?(el.getAttributeNS(W,n)||el.getAttribute('w:'+n)):null;
+  const set=(el,n,v)=>el.setAttributeNS(W,'w:'+n,String(v));
+  const TEXT=16838-340;          // عرض النص في A4 أفقي بهوامش 170
+  let end=169;                   // إزاحة سطر التاريخ عن الحافة اليسرى
+  const body=doc.getElementsByTagNameNS(W,'body')[0];
+  let afterTbl=false;
+  [...body.children].forEach(e=>{
+    if(e.localName==='p'){
+      const ppr=kid(e,'pPr'), ind=kid(ppr,'ind');
+      if(ind && e.textContent.includes('التاريخ') && get(ind,'end')) end=+get(ind,'end');
+      if(afterTbl && ind && get(ind,'start')==='446'){ set(ind,'start',0); set(ind,'left',0); }
+      // لا تعبر أي كتابة خارج الجدول نهايتَه اليسرى
+      if(ppr && e.textContent.trim()){
+        let box=ind;
+        if(!box){
+          box=doc.createElementNS(W,'w:ind');
+          const next=[...ppr.children].find(c=>['contextualSpacing','mirrorIndents','suppressOverlap','jc','textDirection','textAlignment','textboxTightWrap','outlineLvl','divId','cnfStyle','rPr','sectPr','pPrChange'].includes(c.localName));
+          ppr.insertBefore(box,next||null);
+        }
+        const v=Math.max(end, +(get(box,'end')||get(box,'right')||0));
+        set(box,'end',v);
+        if(get(box,'right')!==null && get(box,'right')!=='') set(box,'right',v);
+      }
+      return;
+    }
+    if(e.localName!=='tbl') return;
+    afterTbl=true;
+    const cols=kids(kid(e,'tblGrid'),'gridCol');
+    const sum=cols.reduce((a,c)=>a+(+get(c,'w')),0);
+    if(!sum) return;
+    const target=TEXT-end, f=target/sum;
+    let used=0;
+    cols.forEach((c,i)=>{
+      const w = i===cols.length-1 ? target-used : Math.round(+get(c,'w')*f);
+      used+=w; set(c,'w',w);
+    });
+    ['tcW','wBefore','wAfter'].forEach(n=>[...e.getElementsByTagNameNS(W,n)].forEach(x=>{
+      if(get(x,'type')==='dxa') set(x,'w',Math.round(+get(x,'w')*f));
+    }));
+    const jc=kid(kid(e,'tblPr'),'jc'); if(jc) set(jc,'val','right');
+    const tw=kid(kid(e,'tblPr'),'tblW');
+    if(tw){ set(tw,'w',target); set(tw,'type','dxa'); }
   });
 }
 function fitPages(doc, parts, defSz){
@@ -5247,6 +5296,7 @@ async function exportDOCX(asPdf){
     const defSz=+(sd?.getElementsByTagNameNS(W,'rPrDefault')[0]?.getElementsByTagNameNS(W,'sz')[0]?.getAttributeNS(W,'val'))||22;
     mirrorRtlTables(doc);
     fitPages(doc, parts, defSz);
+    stretchTables(doc);   // كل جدول من بداية «قسم» حتى نهاية سطر التاريخ
   }
   // يفتح الملف بـ«تخطيط الطباعة»: في «تخطيط الويب» تنزاح الجداول عن سطر العنوان
   const st=await zip.file('word/settings.xml')?.async('string');
