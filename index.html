@@ -809,6 +809,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   <div class="exp-modal" role="dialog" aria-label="التصدير">
     <div class="exp-title">التصدير <button type="button" class="exp-x" onclick="closeExportMenu()">✕</button></div>
     <button type="button" class="exp-item" onclick="runExport('exportInverterJPG')"><span class="exp-ic">🔋</span><span><b>موقف العاكسات</b><small>JPG: مواقع الكاميرات + العاكسة أو UPS + حالتها + ممثل الدائرة + الملاحظات</small></span></button>
+    <button type="button" class="exp-item" onclick="runExport('exportPDF')"><span class="exp-ic">📄</span><span><b>تصدير PDF</b><small>يظهر بالشكل نفسه على كل الأجهزة (اختر «حفظ كـ PDF»)</small></span></button>
     <button type="button" class="exp-item" onclick="runExport('exportDOCX')"><span class="exp-ic">📝</span><span><b>تصدير Word</b><small>ملف DOCX قابل للتعديل</small></span></button>
     <button type="button" class="exp-item" onclick="runExport('exportJPG')"><span class="exp-ic">🖼</span><span><b>تصدير JPG</b><small>اسم الموقع + ممثل الدائرة + الحوادث + الملاحظات</small></span></button>
     <button type="button" class="exp-item" onclick="runExport('exportDataJSON')"><span class="exp-ic">⬇️</span><span><b>تصدير بيانات</b><small>ملف JSON يمكن رفعه لاحقاً</small></span></button>
@@ -3897,9 +3898,27 @@ function scaleSection(doc, xs, f, defSz){
   });
 }
 // يقيس الصفحات ويصغّر المتجاوزة؛ الهامش 4% احتياط لاختلاف Word عن المتصفح في التفاف الأسطر
+// ارتفاع سطر ثابت (1.2 من حجم الخط): لا يتغيّر بتغيّر خط الجهاز أو التطبيق الذي يفتح الملف
+function fixLineHeights(doc, defSz){
+  const W=PDF_W;
+  const child=(e,n)=>e?[...e.children].find(c=>c.namespaceURI===W&&c.localName===n):null;
+  [...doc.getElementsByTagNameNS(W,'body')[0].getElementsByTagNameNS(W,'p')].forEach(q=>{
+    if(q.getElementsByTagNameNS(W,'drawing').length || q.getElementsByTagNameNS(W,'pict').length) return;
+    let pr=child(q,'pPr'); if(!pr){ pr=doc.createElementNS(W,'w:pPr'); q.insertBefore(pr,q.firstChild); }
+    const sizes=[...q.getElementsByTagNameNS(W,'r')].map(r=>+(child(child(r,'rPr'),'szCs')||child(child(r,'rPr'),'sz'))?.getAttributeNS(W,'val')||defSz);
+    const mark=child(pr,'rPr'), sz=sizes.length?Math.max(...sizes):(+child(mark,'sz')?.getAttributeNS(W,'val')||defSz);
+    let sp=child(pr,'spacing');
+    if(!sp){ sp=doc.createElementNS(W,'w:spacing');
+      const after=['ind','contextualSpacing','mirrorIndents','suppressOverlap','jc','textDirection','textAlignment','textboxTightWrap','outlineLvl','divId','cnfStyle','rPr','sectPr','pPrChange'];
+      pr.insertBefore(sp,[...pr.children].find(c=>after.includes(c.localName))||null); }
+    sp.setAttributeNS(W,'w:line',String(sz*12)); sp.setAttributeNS(W,'w:lineRule','exact');
+    ['before','after'].forEach(a=>{ if(!sp.getAttributeNS(W,a)) sp.setAttributeNS(W,'w:'+a,'0'); });
+  });
+}
 function fitPages(doc, parts, defSz){
+  fixLineHeights(doc, defSz);
   for(let pass=0; pass<8; pass++){
-    const L=pdfLayout(doc, parts), max=L.CH*0.96;
+    const L=pdfLayout(doc, parts), max=L.CH*0.86;   // هامش 14% لاختلاف الخطوط والتفاف الأسطر بين الأجهزة
     const over=L.sections.filter(g=>g.h>max);
     if(!over.length) return;
     over.forEach(g=>scaleSection(doc, g.xs, Math.max(0.5, Math.min(0.97, max/g.h)), defSz));
