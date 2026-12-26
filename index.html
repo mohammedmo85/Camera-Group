@@ -4014,6 +4014,36 @@ function stretchTables(doc){
   const TEXT=16838-340;          // عرض النص في A4 أفقي بهوامش 170
   let end=169;                   // إزاحة سطر التاريخ عن الحافة اليسرى
   const body=doc.getElementsByTagNameNS(W,'body')[0];
+
+  // «مسؤول المتابعة» العائم (إطار) يُدمج بسطر المجموع كباقي الصفحات حتى لا يخرج عن حدود الجدول
+  [...body.children].forEach(e=>{
+    if(e.localName!=='p' || !kid(kid(e,'pPr'),'framePr') || !e.textContent.includes('مسؤول المتابعة')) return;
+    let prev=e.previousElementSibling;
+    while(prev && prev.localName==='p' && !prev.textContent.includes('لا تعمل')) prev=prev.previousElementSibling;
+    if(!prev || prev.localName!=='p') return;
+    const ppr=kid(prev,'pPr');
+    let tabs=kid(ppr,'tabs');
+    if(!tabs){
+      tabs=doc.createElementNS(W,'w:tabs');
+      const before=kid(ppr,'spacing')||kid(ppr,'ind')||kid(ppr,'rPr');
+      ppr.insertBefore(tabs,before);
+    }
+    const t=doc.createElementNS(W,'w:tab'); set(t,'val','left'); set(t,'pos',12682); tabs.appendChild(t);
+    const tr=doc.createElementNS(W,'w:r'); tr.appendChild(doc.createElementNS(W,'w:tab'));
+    prev.appendChild(tr);
+    kids(e,'r').forEach(r=>prev.appendChild(r));
+    e.remove();
+  });
+  // السطر الطويل في التعليمات يُقسم سطرين حتى لا يتجاوز نهاية الجدول
+  [...body.getElementsByTagNameNS(W,'t')].forEach(t=>{
+    const x=t.textContent, i=x.indexOf('وتثبيت ذلك');
+    if(i<0) return;
+    const br=doc.createElementNS(W,'w:br'), rest=t.cloneNode(false);
+    rest.textContent=x.slice(i);
+    t.textContent=x.slice(0,i).trim();
+    t.parentNode.insertBefore(br,t.nextSibling);
+    t.parentNode.insertBefore(rest,br.nextSibling);
+  });
   let afterTbl=false;
   [...body.children].forEach(e=>{
     if(e.localName==='p'){
@@ -4031,6 +4061,11 @@ function stretchTables(doc){
         const v=Math.max(end, +(get(box,'end')||get(box,'right')||0));
         set(box,'end',v);
         if(get(box,'right')!==null && get(box,'right')!=='') set(box,'right',v);
+        // النقاط (المجموع والتعليمات) تبدأ من حافة الجدول اليمنى
+        if(kid(ppr,'numPr')){
+          box.removeAttributeNS(W,'right');
+          set(box,'start',430); set(box,'left',430); set(box,'hanging',360);
+        }
       }
       return;
     }
