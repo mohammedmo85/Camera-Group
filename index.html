@@ -3939,10 +3939,20 @@ function mirrorRtlTables(doc){
     const grid=child(tbl,'tblGrid'), cols=kidsOf(grid,'gridCol');
     cols.reverse().forEach(c=>grid.insertBefore(c,child(grid,'tblGridChange')||null));
     swapSides(child(pr,'tblBorders')); swapSides(child(pr,'tblCellMar'));
-    // التوسيط بدل الإزاحة من اليمين
+    // Word لا يوسّط الجدول العريض بدقة: يُحدَّد موضعه بإزاحة صريحة ليبدأ من نفس نقطة كتابة «قسم ...»
     child(pr,'tblInd')?.remove(); child(pr,'jc')?.remove();
-    const jc=doc.createElementNS(W,'w:jc'); jc.setAttributeNS(W,'w:val','center');
-    pr.insertBefore(jc,['tblCellSpacing','tblInd','tblBorders','shd','tblLayout','tblCellMar','tblLook'].map(n=>child(pr,n)).find(Boolean)||null);
+    const num=(e,n)=>+(e?.getAttributeNS(W,n)||0);
+    const sect=doc.getElementsByTagNameNS(W,'sectPr')[0], mar=child(sect,'pgMar');
+    const textW=num(child(sect,'pgSz'),'w')-num(mar,'left')-num(mar,'right');
+    const tblW=kidsOf(child(tbl,'tblGrid'),'gridCol').reduce((t,c)=>t+num(c,'w'),0);
+    let start=(textW-tblW)/2;
+    for(let e=tbl.previousElementSibling; e && e.localName!=='tbl'; e=e.previousElementSibling){
+      const ppr=child(e,'pPr'), ind=child(ppr,'ind');
+      if(child(ppr,'bidi') && ind && e.textContent.trim()){ start=num(ind,'start')||num(ind,'right'); break; }
+    }
+    const tblInd=doc.createElementNS(W,'w:tblInd');
+    tblInd.setAttributeNS(W,'w:w',String(Math.round(textW-tblW-start))); tblInd.setAttributeNS(W,'w:type','dxa');
+    pr.insertBefore(tblInd,['tblBorders','shd','tblLayout','tblCellMar','tblLook'].map(n=>child(pr,n)).find(Boolean)||null);
     kidsOf(tbl,'tr').forEach(tr=>{
       kidsOf(tr,'tc').reverse().forEach(tc=>{
         tr.appendChild(tc);
