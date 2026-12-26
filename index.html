@@ -3939,20 +3939,16 @@ function mirrorRtlTables(doc){
     const grid=child(tbl,'tblGrid'), cols=kidsOf(grid,'gridCol');
     cols.reverse().forEach(c=>grid.insertBefore(c,child(grid,'tblGridChange')||null));
     swapSides(child(pr,'tblBorders')); swapSides(child(pr,'tblCellMar'));
-    // Word لا يوسّط الجدول العريض بدقة: يُحدَّد موضعه بإزاحة صريحة ليبدأ من نفس نقطة كتابة «قسم ...»
+    // الجدول وسطر العنوان يُثبَّتان على الحافة اليمنى نفسها، فيبقيان متحاذيين في «تخطيط الطباعة» و«تخطيط الويب» معاً
     child(pr,'tblInd')?.remove(); child(pr,'jc')?.remove();
-    const num=(e,n)=>+(e?.getAttributeNS(W,n)||0);
-    const sect=doc.getElementsByTagNameNS(W,'sectPr')[0], mar=child(sect,'pgMar');
-    const textW=num(child(sect,'pgSz'),'w')-num(mar,'left')-num(mar,'right');
-    const tblW=kidsOf(child(tbl,'tblGrid'),'gridCol').reduce((t,c)=>t+num(c,'w'),0);
-    let start=(textW-tblW)/2;
+    const heads=[];
     for(let e=tbl.previousElementSibling; e && e.localName!=='tbl'; e=e.previousElementSibling){
       const ppr=child(e,'pPr'), ind=child(ppr,'ind');
-      if(child(ppr,'bidi') && ind && e.textContent.trim()){ start=num(ind,'start')||num(ind,'right'); break; }
+      if(child(ppr,'bidi') && ind && e.textContent.trim()) heads.push(ind);
     }
-    const tblInd=doc.createElementNS(W,'w:tblInd');
-    tblInd.setAttributeNS(W,'w:w',String(Math.round(textW-tblW-start))); tblInd.setAttributeNS(W,'w:type','dxa');
-    pr.insertBefore(tblInd,['tblBorders','shd','tblLayout','tblCellMar','tblLook'].map(n=>child(pr,n)).find(Boolean)||null);
+    heads.forEach(ind=>{ ['start','right'].forEach(n=>{ if(ind.hasAttributeNS(W,n)) ind.setAttributeNS(W,'w:'+n,'0'); }); });
+    const jc=doc.createElementNS(W,'w:jc'); jc.setAttributeNS(W,'w:val',heads.length?'right':'center');
+    pr.insertBefore(jc,['tblCellSpacing','tblInd','tblBorders','shd','tblLayout','tblCellMar','tblLook'].map(n=>child(pr,n)).find(Boolean)||null);
     kidsOf(tbl,'tr').forEach(tr=>{
       kidsOf(tr,'tc').reverse().forEach(tc=>{
         tr.appendChild(tc);
@@ -5252,6 +5248,9 @@ async function exportDOCX(asPdf){
     mirrorRtlTables(doc);
     fitPages(doc, parts, defSz);
   }
+  // يفتح الملف بـ«تخطيط الطباعة»: في «تخطيط الويب» تنزاح الجداول عن سطر العنوان
+  const st=await zip.file('word/settings.xml')?.async('string');
+  if(st) zip.file('word/settings.xml', st.replace(/<w:view [^>]*\/>/g,'').replace(/<w:zoom\b/,'<w:view w:val="print"/><w:zoom'));
   zip.file('word/document.xml',new XMLSerializer().serializeToString(doc));
   if(asPdf==='preview'){
     await document.fonts.ready;
